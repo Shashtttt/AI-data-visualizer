@@ -1008,6 +1008,22 @@ document.addEventListener("DOMContentLoaded", () => {
     ClientAnalytics.renderForecastChart($("forecast-chart-canvas"), fc, yCol);
   });
 
+  function renderKMeansOutput(km, xFeat, yFeat) {
+    $("kmeans-inertia-badge").textContent = `${km.algorithm ? "Python" : "JS"} Inertia = ${km.inertia} • ${km.iterations} iters`;
+    const featCols = km.features.slice(0, 4);
+    let html = `<table class="data-table"><thead><tr><th>Cluster</th><th>Rows</th>${featCols.map((f) => `<th>Avg ${escapeHtml(f)}</th>`).join("")}</tr></thead><tbody>`;
+    km.clusterProfiles.forEach((cp) => {
+      html += `<tr><td><strong>Cluster ${cp.clusterId}</strong></td><td>${cp.size} (${cp.pct}%)</td>${featCols.map((f) => `<td>${cp.centroidMeans[f]}</td>`).join("")}</tr>`;
+    });
+    html += `</tbody></table>`;
+    $("kmeans-centroids-box").innerHTML = html;
+
+    if (xFeat && yFeat && km.features.includes(xFeat) && km.features.includes(yFeat)) {
+      $("kmeans-chart-wrap").style.display = "block";
+      ClientAnalytics.renderClusterScatterChart($("kmeans-chart-canvas"), km, xFeat, yFeat);
+    }
+  }
+
   $("btn-run-kmeans").addEventListener("click", () => {
     if (!currentDataset) return;
     try {
@@ -1015,22 +1031,37 @@ document.addEventListener("DOMContentLoaded", () => {
       const xFeat = $("kmeans-x-col").value;
       const yFeat = $("kmeans-y-col").value;
       const km = ClientML.runKMeans(currentDataset, k);
-      $("kmeans-inertia-badge").textContent = `Inertia = ${km.inertia} • ${km.iterations} iters`;
-
-      const featCols = km.features.slice(0, 4);
-      let html = `<table class="data-table"><thead><tr><th>Cluster</th><th>Rows</th>${featCols.map((f) => `<th>Avg ${escapeHtml(f)}</th>`).join("")}</tr></thead><tbody>`;
-      km.clusterProfiles.forEach((cp) => {
-        html += `<tr><td><strong>Cluster ${cp.clusterId}</strong></td><td>${cp.size} (${cp.pct}%)</td>${featCols.map((f) => `<td>${cp.centroidMeans[f]}</td>`).join("")}</tr>`;
-      });
-      html += `</tbody></table>`;
-      $("kmeans-centroids-box").innerHTML = html;
-
-      if (xFeat && yFeat) {
-        $("kmeans-chart-wrap").style.display = "block";
-        ClientAnalytics.renderClusterScatterChart($("kmeans-chart-canvas"), km, xFeat, yFeat);
-      }
+      renderKMeansOutput(km, xFeat, yFeat);
     } catch (err) {
       showToast(`K-Means Error: ${err.message}`, "error");
+    }
+  });
+
+  $("btn-run-python-kmeans").addEventListener("click", async () => {
+    if (!currentDataset) return;
+    const btn = $("btn-run-python-kmeans");
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "⏳ Running Python...";
+    try {
+      const k = Number($("kmeans-k-select").value) || 3;
+      const xFeat = $("kmeans-x-col").value;
+      const yFeat = $("kmeans-y-col").value;
+      const activeUrl = ($("input-server-url")?.value || serverUrl).trim().replace(/\/$/, "");
+      const res = await fetch(`${activeUrl}/api/predict/kmeans`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ columns: currentDataset.columns, rows: currentDataset.rows, k })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || `HTTP ${res.status}`);
+      renderKMeansOutput(json.data, xFeat, yFeat);
+      showToast(`Python K-Means (K=${json.data.k}) clustered cleanly on Render!`, "success");
+    } catch (err) {
+      showToast(`Python K-Means Error: ${err.message}`, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
     }
   });
 
@@ -1474,7 +1505,10 @@ document.addEventListener("DOMContentLoaded", () => {
         $("pred-value").textContent = predOut;
         $("pred-confidence").textContent = metricStr;
         $("pred-type").textContent = `Python Cloud (${bestName})`;
-        $("pred-explanation").textContent = `Trained in Python Scikit-learn on Render (${py.dataset_shape?.[0] || currentDataset.rowCount} rows × ${py.dataset_shape?.[1] || currentDataset.colCount} cols, industry: ${py.industry}).`;
+        const kmNote = py.kmeans_summary
+          ? ` • K-Means (K=${py.kmeans_summary.k}, inertia=${py.kmeans_summary.inertia})`
+          : "";
+        $("pred-explanation").textContent = `Trained in Python Scikit-learn on Render (${py.dataset_shape?.[0] || currentDataset.rowCount} rows × ${py.dataset_shape?.[1] || currentDataset.colCount} cols${kmNote}).`;
 
         const fiList = Array.isArray(py.feature_importance) ? py.feature_importance : [];
         const totalImp = fiList.reduce((s, item) => s + Math.abs(Number(item[1]) || 0), 0) || 1;

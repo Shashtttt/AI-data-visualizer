@@ -81,8 +81,16 @@ def detect_industry(df):
 
 def detect_problem_type(df, target_col):
     series = df[target_col].dropna()
-    if series.dtype == object or series.dtype == bool:
-        return "classification"
+    if (
+        pd.api.types.is_string_dtype(series)
+        or pd.api.types.is_bool_dtype(series)
+        or isinstance(series.dtype, pd.CategoricalDtype)
+        or series.dtype == object
+    ):
+        num_check = pd.to_numeric(series, errors="coerce")
+        if num_check.notna().mean() < 0.75:
+            return "classification"
+        series = num_check.dropna()
     unique_count = series.nunique()
     unique_ratio = unique_count / max(len(series), 1)
     is_integer_like = bool((series % 1 == 0).all()) if len(series) > 0 else False
@@ -193,51 +201,27 @@ def is_low_memory_mode():
 
 def train_models(X_train, y_train, problem_type):
     from sklearn.linear_model import LinearRegression, LogisticRegression
-    from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
     from sklearn.neighbors import KNeighborsRegressor, KNeighborsClassifier
     from sklearn.model_selection import cross_val_score
 
     low_mem = is_low_memory_mode()
     n_jobs = 1 if low_mem else -1
-    rf_trees = 35 if low_mem else 100
     cv_folds = 3 if low_mem or len(X_train) < 30 else 5
 
     models = {}
+    k_val = min(5, max(1, len(X_train) // 3))
 
     if problem_type == "regression":
         candidates = {
             "Linear Regression": LinearRegression(),
-            "Random Forest": RandomForestRegressor(
-                n_estimators=rf_trees, max_depth=(10 if low_mem else None), random_state=42, n_jobs=n_jobs
-            ),
-            "KNN": KNeighborsRegressor(n_neighbors=min(5, max(1, len(X_train) // 3)), n_jobs=n_jobs),
+            "KNN": KNeighborsRegressor(n_neighbors=k_val, n_jobs=n_jobs),
         }
-        if not low_mem:
-            try:
-                import xgboost as xgb
-                candidates["XGBoost"] = xgb.XGBRegressor(
-                    n_estimators=100, random_state=42, verbosity=0, n_jobs=-1
-                )
-            except ImportError:
-                pass
         scoring = "r2"
     else:
         candidates = {
             "Logistic Regression": LogisticRegression(max_iter=500, random_state=42, n_jobs=n_jobs),
-            "Random Forest": RandomForestClassifier(
-                n_estimators=rf_trees, max_depth=(10 if low_mem else None), random_state=42, n_jobs=n_jobs
-            ),
-            "KNN": KNeighborsClassifier(n_neighbors=min(5, max(1, len(X_train) // 3)), n_jobs=n_jobs),
+            "KNN": KNeighborsClassifier(n_neighbors=k_val, n_jobs=n_jobs),
         }
-        if not low_mem:
-            try:
-                import xgboost as xgb
-                candidates["XGBoost"] = xgb.XGBClassifier(
-                    n_estimators=100, random_state=42, verbosity=0, n_jobs=-1,
-                    use_label_encoder=False, eval_metric="logloss",
-                )
-            except ImportError:
-                pass
         scoring = "f1_weighted"
 
     safe_cv = cv_folds
@@ -716,6 +700,13 @@ def run_full_pipeline(filepath, target_col, feature_cols, industry_override=None
         except Exception:
             baseline_dict[fn] = 0.0
 
+    # Run unsupervised K-Means segmentation summary alongside supervised models
+    kmeans_summary = None
+    try:
+        kmeans_summary = run_kmeans_clustering(df, k=3)
+    except Exception:
+        kmeans_summary = None
+
     return {
         "industry": industry,
         "problem_type": problem_type,
@@ -734,10 +725,75 @@ def run_full_pipeline(filepath, target_col, feature_cols, industry_override=None
         "class_names": preprocessor_meta.get("class_names"),
         "predictions": preds,
         "recommendations": recs,
+        "kmeans_summary": kmeans_summary,
         "baseline_row": baseline_dict,
         "_models_serialized": models_serialized,
         "_preprocessor_bytes": preprocessor_bytes,
         "_best_model_name": best_name,
+    }
+
+
+def run_kmeans_clustering(df_or_path, feature_cols=None, k=3):
+    """Run scikit-learn K-Means clustering on numeric columns and return cluster profiles."""
+    from sklearn.cluster import KMeans
+    from sklearn.preprocessing import StandardScaler
+
+    df = _load_df(df_or_path)
+    if feature_cols:
+        num_cols = [c for c in feature_cols if c in df.columns]
+    else:
+        num_cols = []
+        for c in df.columns:
+            cleaned = pd.to_numeric(
+                df[c].astype(str).str.replace(r"[$,€£,\s%]", "", regex=True), errors="coerce"
+            )
+            if cleaned.notna().mean() >= 0.6:
+                df[c] = cleaned
+                num_cols.append(c)
+
+    if len(num_cols) < 2:
+        raise ValueError("Need at least 2 numeric columns for K-Means Clustering.")
+
+    X_df = df[num_cols].apply(pd.to_numeric, errors="coerce")
+    X_df = X_df.dropna(how="all")
+    if len(X_df) < 3:
+        raise ValueError("Need at least 3 valid numeric rows for K-Means.")
+
+    X_df = X_df.fillna(X_df.median(numeric_only=True)).fillna(0)
+    raw_matrix = X_df.values.astype(float)
+    safe_k = max(2, min(int(k or 3), len(raw_matrix) - 1, 8))
+
+    scaler = StandardScaler()
+    X_scaled = scaler.fit_transform(raw_matrix)
+
+    km = KMeans(n_clusters=safe_k, n_init=10, random_state=42)
+    labels = km.fit_predict(X_scaled)
+
+    cluster_profiles = []
+    for cid in range(safe_k):
+        mask = labels == cid
+        size = int(mask.sum())
+        subset = raw_matrix[mask]
+        means = {}
+        for j, col in enumerate(num_cols):
+            means[col] = round(float(subset[:, j].mean()), 2) if size > 0 else 0.0
+        cluster_profiles.append({
+            "clusterId": cid + 1,
+            "size": size,
+            "pct": round((size / len(raw_matrix)) * 100),
+            "centroidMeans": means,
+        })
+
+    points = [{"raw": [round(float(v), 4) for v in row]} for row in raw_matrix[:350]]
+    return {
+        "algorithm": "Python Scikit-learn K-Means",
+        "k": safe_k,
+        "iterations": int(km.n_iter_),
+        "inertia": round(float(km.inertia_), 2),
+        "features": num_cols,
+        "assignments": [int(x) for x in labels[:350]],
+        "points": points,
+        "clusterProfiles": cluster_profiles,
     }
 
 

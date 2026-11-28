@@ -1789,6 +1789,31 @@ def _get_current_predict_state():
     return session.get('predict_state')
 
 
+@app.route('/api/predict/kmeans', methods=['POST'])
+@login_required
+def predict_kmeans():
+    """Run Python Scikit-learn K-Means clustering on uploaded dataset or raw JSON rows."""
+    import predictor as pred
+    data = request.get_json() or {}
+    k = int(data.get('k', 3) or 3)
+    feature_cols = data.get('feature_cols')
+
+    try:
+        if 'columns' in data and 'rows' in data:
+            df = pd.DataFrame(data['rows'], columns=data['columns'])
+            res = pred.run_kmeans_clustering(df, feature_cols=feature_cols, k=k)
+        elif data.get('file'):
+            filepath = _get_predict_filepath(data['file'], _current_uid())
+            if not filepath:
+                return jsonify({"error": f"File '{data['file']}' not found."}), 404
+            res = pred.run_kmeans_clustering(filepath, feature_cols=feature_cols, k=k)
+        else:
+            return jsonify({"error": "Provide 'columns'+'rows' or 'file'."}), 400
+        return jsonify({"success": True, "data": res}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+
 @app.route('/api/predict/whatif', methods=['POST'])
 @login_required
 def predict_whatif():

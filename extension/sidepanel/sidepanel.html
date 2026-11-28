@@ -404,7 +404,10 @@
               <select id="kmeans-y-col" class="form-select"></select>
             </div>
           </div>
-          <button id="btn-run-kmeans" class="btn btn-primary btn-block" style="margin-top:8px;">Run K-Means Segmentation</button>
+          <div class="button-row" style="margin-top:8px;">
+            <button id="btn-run-kmeans" class="btn btn-primary btn-sm">🎯 K-Means (JS)</button>
+            <button id="btn-run-python-kmeans" class="btn btn-accent btn-sm">☁️ Python K-Means</button>
+          </div>
           <div id="kmeans-centroids-box" class="table-scroll-wrap" style="margin-top:8px;"></div>
           <div id="kmeans-chart-wrap" class="chart-canvas-box" style="margin-top:8px; display:none;">
             <canvas id="kmeans-chart-canvas"></canvas>
@@ -586,7 +589,7 @@
                 <option value="auto" selected>Auto (Local JS ML)</option>
                 <option value="linear_regression">Multiple Linear Regression (JS)</option>
                 <option value="knn">K-Nearest Neighbors (JS)</option>
-                <option value="python_cloud">☁️ Python ML (Scikit-learn RF / CV)</option>
+                <option value="python_cloud">☁️ Python ML (Linear Reg / KNN + K-Means)</option>
                 <option value="llm">LLM Only (BYO API Key)</option>
               </select>
             </div>
