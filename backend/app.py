@@ -1073,7 +1073,7 @@ def summarize_chart():
 
     # 1. Gemini API
     if user_api_key and (provider == 'gemini' or user_api_key.startswith('AIza')):
-        for model_name in ["gemini-1.5-flash", "gemini-2.0-flash"]:
+        for model_name in ["gemini-3.8-flash", "gemini-2.5-flash"]:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={user_api_key}"
                 payload = {
@@ -1251,7 +1251,7 @@ def summarize_report():
 
     # 1. Gemini API
     if user_api_key and (provider == 'gemini' or user_api_key.startswith('AIza')):
-        for model_name in ["gemini-1.5-flash", "gemini-2.0-flash"]:
+        for model_name in ["gemini-3.8-flash", "gemini-2.5-flash"]:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={user_api_key}"
                 payload = {

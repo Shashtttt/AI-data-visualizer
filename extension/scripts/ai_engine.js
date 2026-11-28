@@ -6,29 +6,54 @@
 
 const AiEngine = (() => {
 
-  const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
-  const FALLBACK_GEMINI_MODEL = "gemini-1.5-flash";
+  const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+  const FALLBACK_GEMINI_MODEL = "gemini-2.5-flash";
+  const DEPRECATED_GEMINI_MODELS = new Set(["gemini-1.5-flash", "gemini-2.0-flash", "gemini-pro"]);
 
   async function getStoredConfig() {
     return new Promise((resolve) => {
       chrome.storage.local.get(["user_api_key", "ai_provider", "ai_model"], (res) => {
+        const storedModel = res.ai_model && !DEPRECATED_GEMINI_MODELS.has(res.ai_model)
+          ? res.ai_model
+          : DEFAULT_GEMINI_MODEL;
         resolve({
           apiKey: res.user_api_key || "",
           provider: res.ai_provider || "gemini",
-          model: res.ai_model || DEFAULT_GEMINI_MODEL
+          model: storedModel
         });
       });
     });
   }
 
   async function saveConfig(apiKey, provider = "gemini", model = DEFAULT_GEMINI_MODEL) {
+    const safeModel = DEPRECATED_GEMINI_MODELS.has(model) ? DEFAULT_GEMINI_MODEL : model;
     return new Promise((resolve) => {
       chrome.storage.local.set({
         user_api_key: apiKey.trim(),
         ai_provider: provider,
-        ai_model: model
+        ai_model: safeModel
       }, resolve);
     });
+  }
+
+  async function discoverGeminiModels(apiKey) {
+    const baseCandidates = [DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL, "gemini-2.5-flash-lite"];
+    try {
+      const listUrl = `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`;
+      const res = await fetch(listUrl);
+      if (!res.ok) return baseCandidates;
+      const data = await res.json();
+      const supported = (data.models || [])
+        .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+        .map((m) => String(m.name || "").replace(/^models\//, ""))
+        .filter((name) => name.includes("gemini"));
+
+      // Prefer flash models (newest first) while preserving baseCandidates
+      const flashModels = supported.filter((n) => n.includes("flash") && !DEPRECATED_GEMINI_MODELS.has(n)).reverse();
+      return Array.from(new Set([...baseCandidates, ...flashModels, ...supported.filter((n) => !DEPRECATED_GEMINI_MODELS.has(n))]));
+    } catch (_e) {
+      return baseCandidates;
+    }
   }
 
   async function testApiKey(apiKey, provider = "gemini") {
@@ -36,19 +61,30 @@ const AiEngine = (() => {
 
     try {
       if (provider === "gemini" || apiKey.startsWith("AIza")) {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:generateContent?key=${apiKey}`;
-        const res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: "Respond with the word 'OK' if you can read this." }] }]
-          })
-        });
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error?.message || `HTTP ${res.status}`);
+        const candidates = await discoverGeminiModels(apiKey);
+        let lastErr = null;
+
+        for (const m of candidates.slice(0, 6)) {
+          try {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${apiKey}`;
+            const res = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: "Respond with the word 'OK' if you can read this." }] }]
+              })
+            });
+            if (res.ok) {
+              await saveConfig(apiKey, "gemini", m);
+              return { valid: true, provider: `Google Gemini AI (${m})`, model: m };
+            }
+            const errData = await res.json().catch(() => ({}));
+            lastErr = new Error(errData.error?.message || `HTTP ${res.status}`);
+          } catch (e) {
+            lastErr = e;
+          }
         }
-        return { valid: true, provider: "Google Gemini AI" };
+        throw lastErr || new Error("No active Gemini models responded for this key.");
       } else {
         const url = "https://api.openai.com/v1/models";
         const res = await fetch(url, {
@@ -71,7 +107,8 @@ const AiEngine = (() => {
     const { apiKey, provider, model } = config;
 
     if (provider === "gemini" || apiKey.startsWith("AIza")) {
-      const modelsToTry = Array.from(new Set([model, "gemini-2.5-flash", DEFAULT_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]));
+      const discovered = await discoverGeminiModels(apiKey);
+      const modelsToTry = Array.from(new Set([model, ...discovered])).filter((n) => !DEPRECATED_GEMINI_MODELS.has(n));
       let lastError = null;
 
       for (const m of modelsToTry) {
