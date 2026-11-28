@@ -815,6 +815,88 @@ function detectCanvasSpreadsheet() {
   }
 }
 
+// Listen for blob/CSV/XLSX downloads captured by MAIN-world download_hook.js
+window.addEventListener("message", (event) => {
+  if (event.source !== window || !event.data || event.data.source !== "aetherbi-download-hook") return;
+  try {
+    chrome.runtime.sendMessage({
+      action: "SAVE_DOWNLOADED_FILE",
+      filename: event.data.filename,
+      mime: event.data.mime,
+      dataUrl: event.data.dataUrl,
+      pageTitle: document.title,
+      pageUrl: window.location.href
+    });
+  } catch (_e) {}
+});
+
+function showDownloadCapturedBanner(payload) {
+  const existing = document.getElementById("aetherbi-dl-banner");
+  if (existing) existing.remove();
+
+  const banner = document.createElement("div");
+  banner.id = "aetherbi-dl-banner";
+  banner.className = "aetherbi-download-banner";
+
+  const titleSafe = document.createElement("div");
+  titleSafe.style.cssText = "flex:1; min-width:0;";
+  const strong = document.createElement("strong");
+  strong.style.cssText = "display:block; font-size:12px; color:#0f2447; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;";
+  strong.textContent = `✓ Saved "${payload.title || payload.filename || "Dataset"}" to AetherBI`;
+  const sub = document.createElement("span");
+  sub.style.cssText = "display:block; font-size:11px; color:#475569; margin-top:2px;";
+  sub.textContent = payload.subtitle || "Stored in Warehouse & ready for charts/ML";
+  titleSafe.appendChild(strong);
+  titleSafe.appendChild(sub);
+
+  const openBtn = document.createElement("button");
+  openBtn.className = "aetherbi-dl-open-btn";
+  openBtn.textContent = "Show in AetherBI →";
+  openBtn.addEventListener("click", () => {
+    chrome.runtime.sendMessage({ action: "OPEN_STUDIO_WORKSPACE" });
+    banner.remove();
+  });
+
+  const closeBtn = document.createElement("button");
+  closeBtn.className = "aetherbi-dl-close-btn";
+  closeBtn.textContent = "✕";
+  closeBtn.addEventListener("click", () => banner.remove());
+
+  banner.appendChild(titleSafe);
+  banner.appendChild(openBtn);
+  banner.appendChild(closeBtn);
+  (document.body || document.documentElement).appendChild(banner);
+
+  setTimeout(() => {
+    if (banner.parentNode) banner.remove();
+  }, 12000);
+}
+
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message.action === "SHOW_DOWNLOAD_SAVED_BANNER") {
+    showDownloadCapturedBanner(message);
+    sendResponse({ ok: true });
+    return true;
+  }
+
+  if (message.action === "FETCH_AUTH_URL_AS_TEXT") {
+    fetch(message.url, { credentials: "include" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        sendResponse({ ok: true, base64: btoa(binary) });
+      })
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+});
+
 // Expose global hooks for programmatic allFrames scanning from extension background/sidepanel
 window.__aetherbiScanTables = scanPageTables;
 window.__aetherbiStartInspector = startTableInspector;

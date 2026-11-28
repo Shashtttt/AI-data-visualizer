@@ -1590,14 +1590,53 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ─────────────────────────────────────────────
-  // 11. Boot
+  // 11. Boot & Live Auto-Sync from Downloads
   // ─────────────────────────────────────────────
+  async function consumePendingXlsxDownload() {
+    chrome.storage.local.get(["pending_xlsx_download"], async (res) => {
+      const pending = res.pending_xlsx_download;
+      if (!pending || !pending.base64 || typeof ClientXlsx === "undefined") return;
+      chrome.storage.local.remove("pending_xlsx_download");
+      try {
+        const bin = atob(pending.base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const sheets = await ClientXlsx.parseWorkbook(bytes.buffer, pending.title || "Downloaded Excel");
+        if (sheets && sheets.length > 0) {
+          sheets.slice(1).forEach((sh) => saveToWarehouse(sh));
+          loadDataset(sheets[0], true);
+          showToast(`Auto-loaded downloaded Excel "${sheets[0].title}" (${sheets[0].rowCount} rows)!`, "success");
+          switchToTab("tab-analytics");
+        }
+      } catch (err) {
+        showToast(`Could not auto-parse downloaded .xlsx: ${err.message}`, "error");
+      }
+    });
+  }
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== "local") return;
+    if (changes.pending_xlsx_download && changes.pending_xlsx_download.newValue) {
+      consumePendingXlsxDownload();
+    }
+    if (changes.current_dataset && changes.current_dataset.newValue) {
+      const incoming = changes.current_dataset.newValue;
+      if (!currentDataset || incoming.id !== currentDataset.id) {
+        loadDataset(incoming, false);
+        renderWarehouseList();
+        showToast(`Auto-loaded "${incoming.title}" (${incoming.rowCount} rows × ${incoming.colCount} cols) in AetherBI!`, "success");
+        switchToTab("tab-analytics");
+      }
+    }
+  });
+
   chrome.storage.local.get(["current_dataset", "serverUrl"], (res) => {
     if (res.serverUrl && res.serverUrl !== "http://127.0.0.1:5000") {
       serverUrl = res.serverUrl;
     }
     if ($("input-server-url")) $("input-server-url").value = serverUrl;
     if (res.current_dataset) loadDataset(res.current_dataset, false);
+    consumePendingXlsxDownload();
   });
   initActiveTab();
 

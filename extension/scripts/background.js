@@ -228,7 +228,40 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // 6. Ping AetherBI server health
+  // 6. Save downloaded CSV/TSV/XLSX captured by download hook or browser downloads
+  if (message.action === "SAVE_DOWNLOADED_FILE") {
+    handleCapturedDownloadDataUrl(
+      message.filename,
+      message.dataUrl,
+      sender.tab ? sender.tab.id : null
+    )
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ status: "error", error: err.message }));
+    return true;
+  }
+
+  // 7. Open Side Panel or Full-Tab Studio when user clicks "Show in AetherBI" banner
+  if (message.action === "OPEN_STUDIO_WORKSPACE") {
+    const targetTabId = message.tabId || (sender.tab ? sender.tab.id : null);
+    const openFullTab = () => {
+      chrome.tabs.create({ url: chrome.runtime.getURL("sidepanel/sidepanel.html?full=1") });
+    };
+    if (targetTabId && chrome.sidePanel && chrome.sidePanel.open) {
+      chrome.sidePanel
+        .open({ tabId: targetTabId })
+        .then(() => sendResponse({ status: "sidepanel_opened" }))
+        .catch(() => {
+          openFullTab();
+          sendResponse({ status: "tab_opened" });
+        });
+    } else {
+      openFullTab();
+      sendResponse({ status: "tab_opened" });
+    }
+    return true;
+  }
+
+  // 8. Ping AetherBI server health
   if (message.action === "CHECK_SERVER_HEALTH") {
     chrome.storage.local.get(["serverUrl"], (res) => {
       const serverUrl = res.serverUrl || DEFAULT_SERVER_URL;
@@ -244,3 +277,215 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep channel open for async response
   }
 });
+
+// ─────────────────────────────────────────────
+// Automatic CSV/TSV/XLSX Download Capture (ChatGPT & Web Downloads)
+// ─────────────────────────────────────────────
+const recentCapturedFiles = new Map();
+
+function markCapturedFile(name = "") {
+  const key = String(name).split(/[/\\]/).pop().toLowerCase();
+  if (!key) return;
+  recentCapturedFiles.set(key, Date.now());
+  for (const [k, ts] of recentCapturedFiles.entries()) {
+    if (Date.now() - ts > 15000) recentCapturedFiles.delete(k);
+  }
+}
+
+function wasRecentlyCaptured(name = "") {
+  const key = String(name).split(/[/\\]/).pop().toLowerCase();
+  const ts = recentCapturedFiles.get(key);
+  return ts && (Date.now() - ts < 10000);
+}
+
+function parseCsvOrTsvText(text, defaultTitle = "Downloaded Dataset") {
+  if (!text || !text.trim()) return null;
+  const cleanText = text.replace(/^\uFEFF/, "");
+  const lines = [];
+  let curRow = [];
+  let curVal = "";
+  let inQuotes = false;
+
+  // Detect delimiter on first line
+  const firstLine = cleanText.split(/\r?\n/)[0] || "";
+  const delim = firstLine.includes("\t") ? "\t" : (firstLine.includes(";") && !firstLine.includes(",") ? ";" : ",");
+
+  for (let i = 0; i < cleanText.length; i++) {
+    const ch = cleanText[i];
+    const next = cleanText[i + 1];
+    if (ch === '"') {
+      if (inQuotes && next === '"') {
+        curVal += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delim && !inQuotes) {
+      curRow.push(curVal.trim());
+      curVal = "";
+    } else if ((ch === "\r" || ch === "\n") && !inQuotes) {
+      if (ch === "\r" && next === "\n") i++;
+      curRow.push(curVal.trim());
+      if (curRow.some((v) => v !== "")) lines.push(curRow);
+      curRow = [];
+      curVal = "";
+    } else {
+      curVal += ch;
+    }
+  }
+  curRow.push(curVal.trim());
+  if (curRow.some((v) => v !== "")) lines.push(curRow);
+
+  if (lines.length < 2 || lines[0].length < 2) return null;
+
+  const counts = {};
+  const headers = lines[0].map((h, idx) => {
+    const base = h || `Col_${idx + 1}`;
+    if (counts[base]) {
+      counts[base]++;
+      return `${base}_${counts[base]}`;
+    }
+    counts[base] = 1;
+    return base;
+  });
+
+  const rows = lines.slice(1).map((r) => {
+    const out = r.slice(0, headers.length);
+    while (out.length < headers.length) out.push("");
+    return out;
+  });
+
+  return {
+    id: `dl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    type: "Downloaded CSV/TSV",
+    title: defaultTitle,
+    columns: headers,
+    rows,
+    rowCount: rows.length,
+    colCount: headers.length,
+    sample: rows.slice(0, 5)
+  };
+}
+
+function base64ToUint8Array(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function saveParsedDownloadAndNotify(dataset, filename, tabId) {
+  await new Promise((resolve) => {
+    chrome.storage.local.get(["history_datasets"], (res) => {
+      let history = res.history_datasets || [];
+      history = [dataset, ...history.filter((item) => item.title !== dataset.title)].slice(0, 15);
+      chrome.storage.local.set({ current_dataset: dataset, history_datasets: history }, resolve);
+    });
+  });
+
+  if (tabId) {
+    chrome.action.setBadgeText({ tabId, text: "NEW" });
+    chrome.action.setBadgeBackgroundColor({ tabId, color: "#15803d" });
+    chrome.tabs.sendMessage(tabId, {
+      action: "SHOW_DOWNLOAD_SAVED_BANNER",
+      filename,
+      title: dataset.title,
+      subtitle: `${dataset.rowCount.toLocaleString()} rows × ${dataset.colCount} cols saved in AetherBI`
+    }).catch(() => {});
+  }
+}
+
+async function processDownloadedBase64(filename, b64, tabId) {
+  const cleanName = String(filename || "Downloaded_Dataset")
+    .split(/[/\\]/).pop()
+    .replace(/\.[^/.]+$/, "");
+  markCapturedFile(filename);
+
+  if (String(filename).toLowerCase().endsWith(".xlsx")) {
+    await new Promise((resolve) => {
+      chrome.storage.local.set(
+        {
+          pending_xlsx_download: {
+            filename: String(filename).split(/[/\\]/).pop(),
+            title: cleanName,
+            base64: b64,
+            ts: Date.now()
+          }
+        },
+        resolve
+      );
+    });
+    if (tabId) {
+      chrome.tabs.sendMessage(tabId, {
+        action: "SHOW_DOWNLOAD_SAVED_BANNER",
+        filename,
+        title: cleanName,
+        subtitle: "Excel .xlsx captured — click to open & parse in AetherBI"
+      }).catch(() => {});
+    }
+    return { status: "xlsx_queued" };
+  }
+
+  const text = new TextDecoder("utf-8").decode(base64ToUint8Array(b64));
+  const dataset = parseCsvOrTsvText(text, cleanName);
+  if (!dataset) return { status: "ignored_not_tabular" };
+
+  await saveParsedDownloadAndNotify(dataset, filename, tabId);
+  return { status: "saved", rows: dataset.rowCount, cols: dataset.colCount };
+}
+
+async function handleCapturedDownloadDataUrl(filename, dataUrl = "", tabId) {
+  const idx = dataUrl.indexOf(",");
+  if (idx === -1) return { status: "invalid_data_url" };
+  const b64 = dataUrl.slice(idx + 1);
+  return processDownloadedBase64(filename, b64, tabId);
+}
+
+if (chrome.downloads && chrome.downloads.onChanged) {
+  chrome.downloads.onChanged.addListener(async (delta) => {
+    if (!delta.state || delta.state.current !== "complete") return;
+    try {
+      const items = await chrome.downloads.search({ id: delta.id });
+      const item = items && items[0];
+      if (!item || !item.filename) return;
+      if (!/\.(csv|tsv|xlsx)$/i.test(item.filename)) return;
+      if (item.fileSize && item.fileSize > 15 * 1024 * 1024) return;
+      if (wasRecentlyCaptured(item.filename)) return;
+
+      const dlUrl = item.finalUrl || item.url || "";
+      if (!/^https?:\/\//i.test(dlUrl)) return;
+
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+      const activeTabId = tabs && tabs[0] ? tabs[0].id : null;
+
+      let b64 = null;
+      try {
+        const res = await fetch(dlUrl);
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          let binary = "";
+          const chunk = 0x8000;
+          for (let i = 0; i < bytes.length; i += chunk) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+          }
+          b64 = btoa(binary);
+        }
+      } catch (_e) {}
+
+      // Retry via originating tab's authenticated browser session if direct fetch needed cookies
+      if (!b64 && activeTabId) {
+        const tabRes = await chrome.tabs
+          .sendMessage(activeTabId, { action: "FETCH_AUTH_URL_AS_TEXT", url: dlUrl })
+          .catch(() => null);
+        if (tabRes && tabRes.ok && tabRes.base64) {
+          b64 = tabRes.base64;
+        }
+      }
+
+      if (b64) {
+        await processDownloadedBase64(item.filename, b64, activeTabId);
+      }
+    } catch (_err) {}
+  });
+}

@@ -127,3 +127,47 @@ body.aetherbi-inspecting * {
   50% { transform: scale(1.3); opacity: 1; }
   100% { transform: scale(0.9); opacity: 0.8; }
 }
+
+.aetherbi-download-banner {
+  position: fixed !important;
+  bottom: 22px !important;
+  right: 22px !important;
+  z-index: 2147483647 !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #bfdbfe !important;
+  border-top: 3px solid #1d6fe8 !important;
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 12px 32px rgba(15, 36, 71, 0.22) !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  max-width: 380px !important;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  animation: aetherbi-slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.aetherbi-dl-open-btn {
+  background: #1d6fe8 !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 7px !important;
+  padding: 6px 11px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+}
+.aetherbi-dl-open-btn:hover {
+  background: #1558bd !important;
+}
+
+.aetherbi-dl-close-btn {
+  background: transparent !important;
+  color: #64748b !important;
+  border: none !important;
+  font-size: 14px !important;
+  cursor: pointer !important;
+  padding: 2px 4px !important;
+}
