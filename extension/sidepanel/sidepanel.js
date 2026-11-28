@@ -8,7 +8,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Global State
   // ─────────────────────────────────────────────
   let activeTab = null;
-  let serverUrl = "http://127.0.0.1:5000";
+  let serverUrl = "https://ai-data-visualizer-1.onrender.com";
   let currentDataset = null;
   let currentProfile = null;
   let currentChartType = "bar";
@@ -1567,6 +1567,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("btn-ping-server").addEventListener("click", () => {
     serverUrl = $("input-server-url").value.trim().replace(/\/$/, "");
     chrome.storage.local.set({ serverUrl });
+    $("bridge-status-text").textContent = "⏳ Waking cloud server...";
     fetch(`${serverUrl}/health`).then((r) => r.json()).then(() => {
       $("bridge-status-text").textContent = `🟢 Connected to ${serverUrl}`;
     }).catch(() => {
@@ -1577,6 +1578,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("btn-sync-to-server").addEventListener("click", () => {
     if (!currentDataset) return showToast("Load a dataset first.", "info");
     serverUrl = $("input-server-url").value.trim().replace(/\/$/, "");
+    chrome.storage.local.set({ serverUrl });
     fetch(`${serverUrl}/api/datasets/import_extracted`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1590,7 +1592,11 @@ document.addEventListener("DOMContentLoaded", () => {
   // ─────────────────────────────────────────────
   // 11. Boot
   // ─────────────────────────────────────────────
-  chrome.storage.local.get(["current_dataset"], (res) => {
+  chrome.storage.local.get(["current_dataset", "serverUrl"], (res) => {
+    if (res.serverUrl && res.serverUrl !== "http://127.0.0.1:5000") {
+      serverUrl = res.serverUrl;
+    }
+    if ($("input-server-url")) $("input-server-url").value = serverUrl;
     if (res.current_dataset) loadDataset(res.current_dataset, false);
   });
   initActiveTab();

@@ -2,7 +2,7 @@
  * AetherBI Chrome Extension - Background Service Worker (Manifest V3)
  */
 
-const DEFAULT_SERVER_URL = "http://127.0.0.1:5000";
+const DEFAULT_SERVER_URL = "https://ai-data-visualizer-1.onrender.com";
 
 function isRestrictedTabUrl(url = "") {
   return (
@@ -119,7 +119,7 @@ async function startInspectorOnTab(tabId) {
 // Initialize extension settings and context menus
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.get(["serverUrl", "history_datasets"], (res) => {
-    if (!res.serverUrl) {
+    if (!res.serverUrl || res.serverUrl === "http://127.0.0.1:5000") {
       chrome.storage.local.set({ serverUrl: DEFAULT_SERVER_URL });
     }
     if (!res.history_datasets) {

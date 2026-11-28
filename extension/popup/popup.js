@@ -22,7 +22,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const linkOptions = document.getElementById("link-options");
 
   let activeTab = null;
-  let serverUrl = "http://127.0.0.1:5000";
+  let serverUrl = "https://ai-data-visualizer-1.onrender.com";
   let topExtractedTable = null;
 
   try {
