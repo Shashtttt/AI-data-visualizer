@@ -1758,6 +1758,19 @@ def predict_train():
         # Return everything except raw model bytes
         safe_result = {k: v for k, v in result.items()
                        if k not in ('_models_serialized', '_preprocessor_bytes')}
+
+        whatif_inputs = data.get('whatif_inputs')
+        if isinstance(whatif_inputs, dict) and whatif_inputs:
+            try:
+                best_name = result['_best_model_name']
+                best_model = pred.load_model_from_bytes(result['_models_serialized'][best_name]['model_bytes'])
+                preproc = pred.load_preprocessor_from_bytes(result['_preprocessor_bytes'])
+                safe_result['whatif_prediction'] = pred.whatif_predict(
+                    best_model, preproc, result.get('baseline_row', {}), whatif_inputs, result['problem_type']
+                )
+            except Exception as we:
+                safe_result['whatif_error'] = str(we)
+
         return jsonify({"success": True, "data": safe_result}), 200
 
     except ImportError as e:

@@ -522,8 +522,9 @@
         </div>
         <div class="meta-actions">
           <button id="btn-generate-report-narrative" class="btn btn-primary btn-xs">✨ AI Briefing</button>
-          <button id="btn-export-html-report" class="btn btn-accent btn-xs">⬇ HTML Report</button>
-          <button id="btn-print-pdf-report" class="btn btn-ghost btn-xs">🖨 Print/PDF</button>
+          <button id="btn-python-pdf-report" class="btn btn-excel btn-xs" title="Generate formal PDF via Python ReportLab API">☁️ Python PDF</button>
+          <button id="btn-export-html-report" class="btn btn-accent btn-xs">⬇ HTML</button>
+          <button id="btn-print-pdf-report" class="btn btn-ghost btn-xs">🖨 Print</button>
         </div>
       </div>
 
@@ -569,7 +570,7 @@
           <div class="ai-card-header">
             <div>
               <h4>🔮 Predictive ML &amp; What-If Simulator</h4>
-              <span class="ai-card-sub">Local JS ML (Linear Regression / KNN) + Optional AI Explainer</span>
+              <span class="ai-card-sub">Local JS ML + Cloud Python Scikit-learn API</span>
             </div>
             <span class="badge-glow">Hybrid ML</span>
           </div>
@@ -582,9 +583,10 @@
             <div class="control-group">
               <label for="select-ml-algo">ML Algorithm:</label>
               <select id="select-ml-algo" class="form-select">
-                <option value="auto" selected>Auto (Linear Reg / KNN)</option>
-                <option value="linear_regression">Multiple Linear Regression</option>
-                <option value="knn">K-Nearest Neighbors (KNN)</option>
+                <option value="auto" selected>Auto (Local JS ML)</option>
+                <option value="linear_regression">Multiple Linear Regression (JS)</option>
+                <option value="knn">K-Nearest Neighbors (JS)</option>
+                <option value="python_cloud">☁️ Python ML (Scikit-learn RF / CV)</option>
                 <option value="llm">LLM Only (BYO API Key)</option>
               </select>
             </div>

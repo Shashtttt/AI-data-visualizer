@@ -83,8 +83,10 @@ def detect_problem_type(df, target_col):
     series = df[target_col].dropna()
     if series.dtype == object or series.dtype == bool:
         return "classification"
-    unique_ratio = series.nunique() / max(len(series), 1)
-    if series.nunique() <= 15 or unique_ratio < 0.05:
+    unique_count = series.nunique()
+    unique_ratio = unique_count / max(len(series), 1)
+    is_integer_like = bool((series % 1 == 0).all()) if len(series) > 0 else False
+    if unique_count <= 2 or (is_integer_like and unique_count <= 10 and unique_ratio < 0.45):
         return "classification"
     return "regression"
 
@@ -238,14 +240,29 @@ def train_models(X_train, y_train, problem_type):
                 pass
         scoring = "f1_weighted"
 
+    safe_cv = cv_folds
+    if problem_type == "classification":
+        _, cls_counts = np.unique(y_train, return_counts=True)
+        min_cls = int(cls_counts.min()) if len(cls_counts) > 0 else 0
+        safe_cv = min(cv_folds, min_cls)
+    else:
+        safe_cv = min(cv_folds, len(X_train))
+
     for name, model in candidates.items():
         try:
             model.fit(X_train, y_train)
-            cv_scores = cross_val_score(model, X_train, y_train, cv=cv_folds, scoring=scoring)
+            if safe_cv >= 2:
+                try:
+                    cv_scores = cross_val_score(model, X_train, y_train, cv=safe_cv, scoring=scoring)
+                    cv_mean, cv_std = float(np.mean(cv_scores)), float(np.std(cv_scores))
+                except Exception:
+                    cv_mean, cv_std = float(model.score(X_train, y_train)), 0.0
+            else:
+                cv_mean, cv_std = float(model.score(X_train, y_train)), 0.0
             models[name] = {
                 "model": model,
-                "cv_mean": float(np.mean(cv_scores)),
-                "cv_std": float(np.std(cv_scores)),
+                "cv_mean": cv_mean,
+                "cv_std": cv_std,
             }
         except Exception as e:
             print(f"[predictor] Failed to train {name}: {e}")

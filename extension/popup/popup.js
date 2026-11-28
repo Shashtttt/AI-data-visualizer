@@ -16,7 +16,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnPopupPaste = document.getElementById("btn-popup-paste");
   const btnOpenSidepanel = document.getElementById("btn-open-sidepanel");
   const btnOpenFullStudio = document.getElementById("btn-open-full-studio");
-  const btnOpenWebapp = document.getElementById("btn-open-webapp");
   const historyList = document.getElementById("history-list");
   const historyCount = document.getElementById("history-count");
   const linkOptions = document.getElementById("link-options");
@@ -219,10 +218,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     });
   }
-
-  btnOpenWebapp.addEventListener("click", () => {
-    chrome.tabs.create({ url: serverUrl });
-  });
 
   chrome.storage.local.get(["history_datasets"], (res) => {
     const history = res.history_datasets || [];
