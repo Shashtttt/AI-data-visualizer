@@ -1156,3 +1156,306 @@ def join_datasets(filepath1, filepath2, key1, key2, join_type="inner", output_na
     metadata["filename"] = output_name
     return metadata
 
+
+def build_pivot_table(filepath, row_col, col_col, val_col, agg_func="sum"):
+    """
+    Builds a pivot table matrix with row totals, column totals, and metadata for heatmap rendering.
+    """
+    if not os.path.exists(filepath):
+        raise FileNotFoundError(f"File not found: {filepath}")
+
+    ext = os.path.splitext(filepath)[1].lower()
+    df = pd.read_csv(filepath) if ext == '.csv' else pd.read_excel(filepath)
+    df.columns = [str(c).strip() for c in df.columns]
+
+    if len(df.columns) < 2:
+        raise ValueError("Dataset must have at least 2 columns to build a pivot table.")
+
+    cols_list = df.columns.tolist()
+    numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
+    if not numeric_cols:
+        numeric_cols = cols_list
+
+    if row_col not in df.columns:
+        row_col = cols_list[0]
+    if col_col not in df.columns or col_col == row_col:
+        col_col = cols_list[1] if len(cols_list) > 1 and cols_list[1] != row_col else cols_list[-1]
+    if val_col not in df.columns:
+        val_col = numeric_cols[-1]
+
+    # Convert val_col to numeric
+    df[val_col] = pd.to_numeric(df[val_col], errors='coerce').fillna(0)
+    # Ensure row_col and col_col are string representations
+    df[row_col] = df[row_col].astype(str)
+    df[col_col] = df[col_col].astype(str)
+
+    # Valid agg functions
+    valid_aggs = {'sum': 'sum', 'mean': 'mean', 'avg': 'mean', 'count': 'count', 'min': 'min', 'max': 'max', 'median': 'median'}
+    agg = valid_aggs.get(str(agg_func).lower(), 'sum')
+
+    try:
+        pivot = pd.pivot_table(
+            df,
+            index=row_col,
+            columns=col_col,
+            values=val_col,
+            aggfunc=agg,
+            fill_value=0,
+            margins=True,
+            margins_name='Grand Total'
+        )
+    except Exception:
+        pivot = pd.pivot_table(
+            df,
+            index=row_col,
+            columns=col_col,
+            values=val_col,
+            aggfunc=agg,
+            fill_value=0,
+            margins=False
+        )
+
+    columns = [str(c) for c in pivot.columns]
+    rows = [str(r) for r in pivot.index]
+    
+    raw_vals = pivot.round(2).values.tolist()
+
+    has_total_row = len(rows) > 1 and rows[-1] == 'Grand Total'
+    has_total_col = len(columns) > 1 and columns[-1] == 'Grand Total'
+
+    if has_total_row and has_total_col:
+        inner_vals = pivot.iloc[:-1, :-1].values
+    else:
+        inner_vals = pivot.values
+
+    min_val = float(np.nanmin(inner_vals)) if inner_vals.size > 0 else 0.0
+    max_val = float(np.nanmax(inner_vals)) if inner_vals.size > 0 else 0.0
+
+    return {
+        "row_col": row_col,
+        "col_col": col_col,
+        "val_col": val_col,
+        "agg_func": agg,
+        "columns": columns,
+        "rows": rows,
+        "matrix": raw_vals,
+        "min_val": min_val,
+        "max_val": max_val,
+        "row_count": len(rows),
+        "col_count": len(columns)
+    }
+
+
+def add_calculated_column(filepath, new_col_name, formula_expr):
+    """
+    Safely calculates a new column based on an expression and persists it.
+    Supports arithmetic expressions with bracketed column names like [Revenue] - [Cost],
+    CONCAT([A], ' ', [B]), UPPER([A]), LOWER([A]), ROUND([A], 2), IF([A] > 10, 'High', 'Low').
+    """
+    if not os.path.exists(filepath):
+        raise FileNotFoundError(f"File not found: {filepath}")
+
+    ext = os.path.splitext(filepath)[1].lower()
+    df = pd.read_csv(filepath) if ext == '.csv' else pd.read_excel(filepath)
+    df.columns = [str(c).strip() for c in df.columns]
+
+    new_col_name = str(new_col_name).strip()
+    if not new_col_name:
+        raise ValueError("Calculated column name cannot be empty.")
+
+    expr = str(formula_expr).strip()
+    if not expr:
+        raise ValueError("Formula expression cannot be empty.")
+
+    import re
+    if expr.upper().startswith("CONCAT(") and expr.endswith(")"):
+        inner = expr[7:-1]
+        parts = [p.strip() for p in inner.split(",")]
+        series_parts = []
+        for p in parts:
+            if (p.startswith("'") and p.endswith("'")) or (p.startswith('"') and p.endswith('"')):
+                series_parts.append(p[1:-1])
+            else:
+                cname = p.strip("[]")
+                if cname in df.columns:
+                    series_parts.append(df[cname].astype(str))
+                else:
+                    series_parts.append(p)
+        res = series_parts[0] if isinstance(series_parts[0], pd.Series) else pd.Series([series_parts[0]] * len(df))
+        for sp in series_parts[1:]:
+            res = res + sp
+        df[new_col_name] = res
+    elif expr.upper().startswith("UPPER(") and expr.endswith(")"):
+        cname = expr[6:-1].strip("[] \t'\"")
+        if cname not in df.columns: raise ValueError(f"Column '{cname}' not found.")
+        df[new_col_name] = df[cname].astype(str).str.upper()
+    elif expr.upper().startswith("LOWER(") and expr.endswith(")"):
+        cname = expr[6:-1].strip("[] \t'\"")
+        if cname not in df.columns: raise ValueError(f"Column '{cname}' not found.")
+        df[new_col_name] = df[cname].astype(str).str.lower()
+    elif expr.upper().startswith("ROUND(") and expr.endswith(")"):
+        inner = expr[6:-1].split(",")
+        cname = inner[0].strip("[] \t")
+        decimals = int(inner[1].strip()) if len(inner) > 1 else 0
+        if cname not in df.columns: raise ValueError(f"Column '{cname}' not found.")
+        df[new_col_name] = pd.to_numeric(df[cname], errors='coerce').round(decimals)
+    elif expr.upper().startswith("IF(") and expr.endswith(")"):
+        inner = expr[3:-1]
+        parts = [p.strip() for p in inner.split(",")]
+        if len(parts) != 3: raise ValueError("IF formula requires condition, true_val, false_val")
+        cond_str, true_val, false_val = parts
+        true_val = true_val.strip("'\"")
+        false_val = false_val.strip("'\"")
+        for col in df.columns:
+            if f"[{col}]" in cond_str:
+                cond_str = cond_str.replace(f"[{col}]", f"df['{col}']")
+        mask = pd.eval(cond_str, target=df)
+        df[new_col_name] = np.where(mask, true_val, false_val)
+    else:
+        eval_expr = expr
+        temp_vars = {}
+        for idx, col in enumerate(df.columns):
+            b_tag = f"[{col}]"
+            if b_tag in eval_expr:
+                var_key = f"__c_{idx}"
+                eval_expr = eval_expr.replace(b_tag, var_key)
+                temp_vars[var_key] = pd.to_numeric(df[col], errors='coerce').fillna(0)
+            elif col in eval_expr and not re.search(rf"[A-Za-z0-9_]{re.escape(col)}|[re.escape(col)][A-Za-z0-9_]", eval_expr):
+                var_key = f"__c_{idx}"
+                eval_expr = re.sub(rf"\b{re.escape(col)}\b", var_key, eval_expr)
+                temp_vars[var_key] = pd.to_numeric(df[col], errors='coerce').fillna(0)
+        
+        df[new_col_name] = pd.eval(eval_expr, local_dict=temp_vars, engine='python')
+
+    if ext == '.csv':
+        df.to_csv(filepath, index=False)
+    else:
+        df.to_excel(filepath, index=False)
+
+    meta = get_df_metadata(df)
+    meta["created_column"] = new_col_name
+    return meta
+
+
+def generate_auto_story(filepath):
+    """
+    Produces an automated, comprehensive executive narrative & EDA story for the dataset.
+    """
+    if not os.path.exists(filepath):
+        raise FileNotFoundError(f"File not found: {filepath}")
+
+    ext = os.path.splitext(filepath)[1].lower()
+    df = pd.read_csv(filepath) if ext == '.csv' else pd.read_excel(filepath)
+    df.columns = [str(c).strip() for c in df.columns]
+
+    n_rows, n_cols = df.shape
+    numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
+    categorical_cols = df.select_dtypes(exclude=[np.number]).columns.tolist()
+    null_count = int(df.isnull().sum().sum())
+    completeness = round(((n_rows * n_cols - null_count) / (n_rows * n_cols)) * 100, 1) if (n_rows * n_cols) > 0 else 100.0
+
+    cat_insights = []
+    for col in categorical_cols[:3]:
+        top_val = df[col].mode()
+        if not top_val.empty:
+            mode_name = str(top_val.iloc[0])
+            mode_count = int(df[col].value_counts().iloc[0])
+            share = round((mode_count / n_rows) * 100, 1)
+            cat_insights.append({
+                "column": col,
+                "top_value": mode_name,
+                "share": share,
+                "unique_values": int(df[col].nunique())
+            })
+
+    num_insights = []
+    for col in numeric_cols[:4]:
+        s = df[col].dropna()
+        if len(s) > 0:
+            num_insights.append({
+                "column": col,
+                "total": float(s.sum()),
+                "mean": float(s.mean()),
+                "median": float(s.median()),
+                "std": float(s.std()) if len(s) > 1 else 0.0,
+                "min": float(s.min()),
+                "max": float(s.max())
+            })
+
+    corr_highlight = None
+    if len(numeric_cols) >= 2:
+        corr_matrix = df[numeric_cols].corr()
+        best_r = 0.0
+        c1_best, c2_best = None, None
+        for i in range(len(numeric_cols)):
+            for j in range(i + 1, len(numeric_cols)):
+                c1, c2 = numeric_cols[i], numeric_cols[j]
+                r = corr_matrix.loc[c1, c2]
+                if not np.isnan(r) and abs(r) > abs(best_r):
+                    best_r = r
+                    c1_best, c2_best = c1, c2
+        if c1_best and c2_best:
+            corr_highlight = {
+                "col1": c1_best,
+                "col2": c2_best,
+                "r": round(float(best_r), 3),
+                "strength": "Strong" if abs(best_r) >= 0.7 else ("Moderate" if abs(best_r) >= 0.4 else "Weak"),
+                "direction": "Positive" if best_r > 0 else "Negative"
+            }
+
+    outlier_count = 0
+    outlier_cols = []
+    for col in numeric_cols:
+        q1 = df[col].quantile(0.25)
+        q3 = df[col].quantile(0.75)
+        iqr = q3 - q1
+        if iqr > 0:
+            cnt = int(((df[col] < (q1 - 1.5 * iqr)) | (df[col] > (q3 + 1.5 * iqr))).sum())
+            if cnt > 0:
+                outlier_count += cnt
+                outlier_cols.append({"column": col, "count": cnt})
+
+    filename = os.path.basename(filepath)
+    headline = f"Executive Intelligence Briefing: {filename}"
+    summary = f"Analysis of {n_rows:,} records across {n_cols} dimensions reveals a data health score of {completeness}% completeness. "
+    if corr_highlight:
+        summary += f"The strongest observed driver is {corr_highlight['col1']} and {corr_highlight['col2']} (r = {corr_highlight['r']}, {corr_highlight['strength']} {corr_highlight['direction']})."
+    
+    key_findings = [
+        f"Scale & Coverage: Processed {n_rows:,} rows across {len(numeric_cols)} numeric and {len(categorical_cols)} categorical dimensions with {completeness}% completeness.",
+    ]
+    if cat_insights:
+        c0 = cat_insights[0]
+        key_findings.append(f"Segment Dominance: In '{c0['column']}', '{c0['top_value']}' represents {c0['share']}% of total volume across {c0['unique_values']} unique segments.")
+    if corr_highlight:
+        key_findings.append(f"Key Driver Correlation: Strongest relationship exists between '{corr_highlight['col1']}' and '{corr_highlight['col2']}' (r = {corr_highlight['r']}).")
+    if outlier_cols:
+        key_findings.append(f"Variance & Anomaly Risk: Identified {outlier_count} potential outlier records across {len(outlier_cols)} metrics ({', '.join([o['column'] for o in outlier_cols[:2]])}).")
+    else:
+        key_findings.append("Stability: No severe statistical IQR outliers detected, indicating stable uniform variance.")
+
+    strategic_actions = [
+        f"Leverage '{cat_insights[0]['top_value'] if cat_insights else 'top segment'}' as the primary benchmark segment for cohort performance.",
+        f"Incorporate '{corr_highlight['col1'] if corr_highlight else 'primary metric'}' into forecasting models as a high-sensitivity leading indicator.",
+        "Deploy automated filtering and calculated metrics to monitor monthly margin performance."
+    ]
+
+    return {
+        "filename": filename,
+        "headline": headline,
+        "summary": summary,
+        "n_rows": n_rows,
+        "n_cols": n_cols,
+        "completeness": completeness,
+        "null_count": null_count,
+        "numeric_cols": numeric_cols,
+        "categorical_cols": categorical_cols,
+        "cat_insights": cat_insights,
+        "num_insights": num_insights,
+        "corr_highlight": corr_highlight,
+        "outlier_summary": {"total": outlier_count, "columns": outlier_cols},
+        "key_findings": key_findings,
+        "strategic_actions": strategic_actions
+    }
+
+

@@ -1,6 +1,8 @@
 
 from flask import Flask, request, jsonify, render_template, session, send_from_directory, redirect
 import os
+import re
+import datetime
 import secrets
 import json
 import base64
@@ -37,11 +39,23 @@ app = Flask(__name__,
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "power_bi_visualizer_secret_key_12984712")
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 
+@app.before_request
+def handle_preflight():
+    if request.method == "OPTIONS":
+        res = app.make_default_options_response()
+        res.headers['Access-Control-Allow-Origin'] = '*'
+        res.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
+        res.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With'
+        return res
+
 @app.after_request
 def add_header(response):
     response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
     response.headers['Pragma'] = 'no-cache'
     response.headers['Expires'] = '-1'
+    response.headers['Access-Control-Allow-Origin'] = '*'
+    response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
+    response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With'
     return response
 
 # Ensure dataset directory exists
@@ -60,6 +74,11 @@ def login_required(f):
             session['user'] = {'id': 1, 'username': 'Shashvat Rai', 'email': 'shashvat@example.com'}
         return f(*args, **kwargs)
     return decorated_function
+
+# Health check route for cloud deployment monitors
+@app.route('/health')
+def health_check():
+    return jsonify({"status": "healthy", "service": "AetherBI Platform"}), 200
 
 # Routes
 @app.route('/')
@@ -206,6 +225,61 @@ def upload_dataset():
         if os.path.exists(filepath):
             os.remove(filepath)
         return jsonify({"error": f"Failed to upload and parse file: {str(e)}"}), 500
+
+@app.route('/api/datasets/import_extracted', methods=['POST'])
+def import_extracted_dataset():
+    """
+    Accepts tabular data extracted from a web page via the Chrome Extension.
+    Supports JSON with 'columns' and 'rows', or 'csv_text'.
+    Saves as CSV in datasets/ and returns metadata.
+    """
+    try:
+        data = request.get_json() or {}
+        title = data.get('title', 'Extracted_Web_Table')
+        clean_title = re.sub(r'[^a-zA-Z0-9_\-]', '_', title)[:40].strip('_')
+        if not clean_title:
+            clean_title = "web_table"
+        import datetime
+        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"{clean_title}_{timestamp}.csv"
+        filepath = os.path.join(DATASETS_DIR, filename)
+
+        if 'csv_text' in data and data['csv_text'].strip():
+            with open(filepath, 'w', encoding='utf-8') as f:
+                f.write(data['csv_text'])
+            df = pd.read_csv(filepath)
+        elif 'columns' in data and 'rows' in data:
+            columns = data['columns']
+            rows = data['rows']
+            df = pd.DataFrame(rows, columns=columns)
+            df.to_csv(filepath, index=False)
+        else:
+            return jsonify({"error": "Payload must include 'columns' and 'rows', or 'csv_text'."}), 400
+
+        metadata = cleaner.load_dataset(filepath)
+        size_kb = round(os.path.getsize(filepath) / 1024, 2)
+        new_row_count = metadata["shape"][0]
+        new_columns = metadata["columns"]
+        uid = _current_uid()
+
+        uploaded_to_firebase = fb.upload_dataset(uid, filename, filepath)
+        if uploaded_to_firebase:
+            fb.save_dataset_metadata(uid, filename, size_kb, new_row_count, new_columns)
+            storage_info = "firebase"
+        else:
+            storage_info = "local"
+
+        return jsonify({
+            "success": True,
+            "message": f"Web dataset '{filename}' successfully imported.",
+            "filename": filename,
+            "metadata": metadata,
+            "storage": storage_info,
+            "rows": new_row_count,
+            "cols": len(new_columns)
+        }), 200
+    except Exception as e:
+        return jsonify({"error": f"Failed to import extracted dataset: {str(e)}"}), 500
 
 @app.route('/api/datasets/info', methods=['GET'])
 @login_required
@@ -407,6 +481,26 @@ def get_agent_profile():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+@app.route('/api/agent/detect_domain', methods=['POST'])
+def detect_domain_route():
+    try:
+        data = request.get_json() or {}
+        filename = data.get('filename', 'web_table.csv')
+        if 'columns' in data and 'sample' in data:
+            columns = data['columns']
+            sample = data['sample']
+            df = pd.DataFrame(sample, columns=columns)
+        elif 'file' in data:
+            filepath = os.path.join(DATASETS_DIR, os.path.basename(data['file']))
+            df = agent_advisor.load_df(filepath)
+        else:
+            return jsonify({"error": "Missing columns/sample or file"}), 400
+
+        domain_info = agent_advisor.detect_detailed_industry(df, filename)
+        return jsonify({"success": True, "domain": domain_info}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
 @app.route('/api/agent/ask', methods=['POST'])
 @login_required
 def ask_agent_route():
@@ -553,12 +647,24 @@ def anonymize_route():
 @app.route('/api/export/pptx', methods=['GET'])
 @login_required
 def export_pptx_route():
-    ppt_path = os.path.join(WORKSPACE_DIR, "AetherBI_Presentation_10_Slides.pptx")
-    if not os.path.exists(ppt_path):
-        import create_ppt
-        create_ppt.create_presentation()
+    for candidate in [
+        "AetherBI_10_Slides_Dissertation_Defense.pptx",
+        "AetherBI_10_Slides_Dissertation_Defense_v2.pptx",
+        "AetherBI_Dissertation_Presentation.pptx"
+    ]:
+        ppt_path = os.path.join(WORKSPACE_DIR, candidate)
+        if os.path.exists(ppt_path):
+            return send_from_directory(WORKSPACE_DIR, candidate, as_attachment=True)
 
-    return send_from_directory(WORKSPACE_DIR, "AetherBI_Presentation_10_Slides.pptx", as_attachment=True)
+    # If none exist, build it dynamically using build_10_slide_presentation
+    try:
+        import build_10_slide_presentation
+        target_name = "AetherBI_10_Slides_Dissertation_Defense.pptx"
+        target_path = os.path.join(WORKSPACE_DIR, target_name)
+        build_10_slide_presentation.build_10_slide_presentation(target_path)
+        return send_from_directory(WORKSPACE_DIR, target_name, as_attachment=True)
+    except Exception as e:
+        return jsonify({"error": f"Failed to generate presentation: {str(e)}"}), 500
 
 
 # Query Endpoint for Charts
@@ -1359,6 +1465,72 @@ def forecast_route():
     try:
         forecast_data = cleaner.compute_forecast(filepath, x_col, y_col, periods=periods, model=model)
         return jsonify({"success": True, "data": forecast_data}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/analytics/pivot_table', methods=['POST'])
+@login_required
+def pivot_table_route():
+    data = request.get_json() or {}
+    filename = data.get('file')
+    row_col = data.get('row_column')
+    col_col = data.get('col_column')
+    val_col = data.get('val_column')
+    agg_func = data.get('agg_func', 'sum')
+
+    if not filename or not row_col or not col_col or not val_col:
+        return jsonify({"error": "Parameters 'file', 'row_column', 'col_column', and 'val_column' are required."}), 400
+
+    filepath = os.path.join(DATASETS_DIR, os.path.basename(filename))
+    if not os.path.exists(filepath):
+        return jsonify({"error": f"File '{filename}' does not exist."}), 404
+
+    try:
+        pivot_result = cleaner.build_pivot_table(filepath, row_col, col_col, val_col, agg_func)
+        return jsonify({"success": True, "data": pivot_result}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/cleaner/calculated_column', methods=['POST'])
+@login_required
+def calculated_column_route():
+    data = request.get_json() or {}
+    filename = data.get('file')
+    new_col_name = data.get('new_column_name')
+    formula_expr = data.get('formula')
+
+    if not filename or not new_col_name or not formula_expr:
+        return jsonify({"error": "Parameters 'file', 'new_column_name', and 'formula' are required."}), 400
+
+    filepath = os.path.join(DATASETS_DIR, os.path.basename(filename))
+    if not os.path.exists(filepath):
+        return jsonify({"error": f"File '{filename}' does not exist."}), 404
+
+    try:
+        updated_meta = cleaner.add_calculated_column(filepath, new_col_name, formula_expr)
+        return jsonify({"success": True, "data": updated_meta}), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route('/api/analytics/auto_story', methods=['POST'])
+@login_required
+def auto_story_route():
+    data = request.get_json() or {}
+    filename = data.get('file')
+
+    if not filename:
+        return jsonify({"error": "Filename is required."}), 400
+
+    filepath = os.path.join(DATASETS_DIR, os.path.basename(filename))
+    if not os.path.exists(filepath):
+        return jsonify({"error": f"File '{filename}' does not exist."}), 404
+
+    try:
+        story = cleaner.generate_auto_story(filepath)
+        return jsonify({"success": True, "data": story}), 200
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 

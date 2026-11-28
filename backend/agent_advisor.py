@@ -27,8 +27,12 @@ def load_df(filepath):
         return pd.read_excel(filepath)
     raise ValueError(f"Unsupported file format: {ext}")
 
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+try:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.metrics.pairwise import cosine_similarity
+except ImportError:
+    TfidfVectorizer = None
+    cosine_similarity = None
 from scipy import stats
 
 # Expanded Industry Taxonomies with Domain Semantic Corpora

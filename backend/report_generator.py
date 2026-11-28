@@ -22,8 +22,20 @@ def generate_html_report(report_data: dict) -> str:
     dataset_shape = report_data.get("dataset_shape", [0, 0])
     eval_results = report_data.get("eval_results", {})
     feature_importance = report_data.get("feature_importance", [])
+    if isinstance(feature_importance, dict):
+        feature_importance = sorted(feature_importance.items(), key=lambda x: abs(x[1]) if isinstance(x[1], (int, float)) else 0, reverse=True)
+    elif not isinstance(feature_importance, list):
+        feature_importance = []
+
     shap_plot_b64 = report_data.get("shap_plot_base64")
-    recommendations = report_data.get("recommendations", [])
+    raw_recs = report_data.get("recommendations", [])
+    recommendations = []
+    for r in (raw_recs or []):
+        if isinstance(r, dict):
+            recommendations.append(r)
+        elif isinstance(r, str):
+            recommendations.append({"title": "Strategic Recommendation", "description": r, "priority": "medium", "category": industry})
+
     actual_vs_pred = report_data.get("actual_vs_predicted", [])
     whatif_scenarios = report_data.get("whatif_scenarios", [])
     generated_at = datetime.now().strftime("%B %d, %Y at %H:%M")
@@ -271,7 +283,19 @@ def generate_pdf_report(report_data: dict) -> bytes:
     dataset_shape = report_data.get("dataset_shape", [0, 0])
     eval_results = report_data.get("eval_results", {})
     feature_importance = report_data.get("feature_importance", [])
-    recommendations = report_data.get("recommendations", [])
+    if isinstance(feature_importance, dict):
+        feature_importance = sorted(feature_importance.items(), key=lambda x: abs(x[1]) if isinstance(x[1], (int, float)) else 0, reverse=True)
+    elif not isinstance(feature_importance, list):
+        feature_importance = []
+
+    raw_recs = report_data.get("recommendations", [])
+    recommendations = []
+    for r in (raw_recs or []):
+        if isinstance(r, dict):
+            recommendations.append(r)
+        elif isinstance(r, str):
+            recommendations.append({"title": "Strategic Recommendation", "description": r, "priority": "medium", "category": industry})
+
     actual_vs_pred = report_data.get("actual_vs_predicted", [])
     whatif_scenarios = report_data.get("whatif_scenarios", [])
     shap_plot_b64 = report_data.get("shap_plot_base64")

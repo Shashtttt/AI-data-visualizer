@@ -11,16 +11,17 @@ serviceAccountKey.json
 
 # Database (local only)
 users.db
-show_db.py
 
 # Datasets (user data)
 datasets/
+
+# Build & Release artifacts
+dist/
 
 # IDE & Agent scratch files
 .gemini/
 .vscode/
 .idea/
-scratch/
 *.log
 
 # OS
@@ -28,7 +29,7 @@ scratch/
 Thumbs.db
 
 # Dissertation Reports & Presentations
+docs/dissertation/
 *.pptx
 *.docx
 *.pdf
-build_*.py

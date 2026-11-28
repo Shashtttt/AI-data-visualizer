@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AetherBI - Full Browser BI Studio</title>
+  <link rel="stylesheet" href="sidepanel.css">
+  <script src="../lib/chart.umd.min.js"></script>
+  <script src="../scripts/client_cleaner.js"></script>
+  <script src="../scripts/client_analytics.js"></script>
+  <script src="../scripts/client_ml.js"></script>
+  <script src="../scripts/client_xlsx.js"></script>
+  <script src="../scripts/ai_engine.js"></script>
+</head>
+<body data-theme="light">
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <div class="panel-layout">
+    <!-- Top Header -->
+    <header class="panel-header">
+      <div class="header-brand">
+        <img src="../icons/icon32.png" alt="AetherBI" class="header-logo">
+        <div>
+          <h2>AetherBI Studio</h2>
+          <span class="header-sub" id="active-dataset-badge">No Dataset Loaded</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div id="ai-status-pill" class="pill" title="AI API Key Status">
+          <span class="dot"></span>
+          <span id="ai-status-label">No AI Key</span>
+        </div>
+        <button id="btn-open-full-tab" class="icon-btn" title="Open Full-Screen Extension Workspace in Browser Tab">
+          ⛶
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Website-Parity Navigation Tabs -->
+    <nav class="nav-tabs">
+      <button class="nav-tab active" data-tab="tab-scraper">🌐 Warehouse</button>
+      <button class="nav-tab" data-tab="tab-cleaner">🧹 Cleaner</button>
+      <button class="nav-tab" data-tab="tab-analytics">🧠 Analytics</button>
+      <button class="nav-tab" data-tab="tab-builder">📊 Graphs</button>
+      <button class="nav-tab" data-tab="tab-report">📋 Report</button>
+      <button class="nav-tab" data-tab="tab-ai-ml">🤖 AI Predict</button>
+      <button class="nav-tab" data-tab="tab-bridge">⚙️ Settings</button>
+    </nav>
+
+    <!-- =========================================================
+         TAB 1: WAREHOUSE & WEB SCRAPER
+         ========================================================= -->
+    <main id="tab-scraper" class="tab-pane active">
+      <div class="section-banner">
+        <h3>Dataset Warehouse & Web Extractor</h3>
+        <p>Extract tables from ChatGPT, Excel previews, or any webpage — or upload local CSV/JSON files.</p>
+      </div>
+
+      <div class="action-bar">
+        <button id="btn-start-inspector" class="btn btn-primary btn-sm">🎯 Point & Click</button>
+        <button id="btn-paste-clipboard" class="btn btn-accent btn-sm" title="Paste table copied from ChatGPT or Excel (Ctrl+V)">📋 Paste Table</button>
+        <button id="btn-refresh-tables" class="btn btn-secondary btn-sm">🔄 Rescan</button>
+      </div>
+
+      <!-- File Dropzone -->
+      <div id="dropzone" class="file-dropzone">
+        <div class="drop-icon">📁</div>
+        <div class="drop-text">Drag &amp; drop <strong>.XLSX</strong>, <strong>.CSV</strong>, <strong>.TSV</strong>, or <strong>.JSON</strong> here</div>
+        <span class="drop-sub">or <label for="file-input" class="drop-browse">browse local file</label></span>
+        <input type="file" id="file-input" accept=".csv,.tsv,.txt,.json,.xlsx" style="display:none;">
+      </div>
+
+      <!-- 1-Click Built-In Demo Datasets -->
+      <div class="card" style="padding:10px 12px;">
+        <div class="card-header">
+          <span class="card-title">⚡ Instant Interactive Demo Datasets</span>
+          <span class="badge">1-Click Try</span>
+        </div>
+        <div class="chip-row" id="sample-dataset-chips">
+          <button class="chip-btn" data-sample="sales">🛒 Retail Sales (40 rows)</button>
+          <button class="chip-btn" data-sample="students">🎓 Student Scores (30 rows)</button>
+          <button class="chip-btn" data-sample="churn">📱 Customer Churn (30 rows)</button>
+        </div>
+      </div>
+
+      <!-- Scraped Tables Container -->
+      <div class="sub-header">
+        <h4>Detected Tables on Active Page</h4>
+        <span id="detected-tables-count" class="badge">0 detected</span>
+      </div>
+      <div id="scraped-tables-list" class="scraped-list">
+        <div class="state-card loading">
+          <div class="spinner"></div>
+          <span>Scanning active webpage for tables...</span>
+        </div>
+      </div>
+
+      <!-- Saved Warehouse History -->
+      <div class="sub-header" style="margin-top: 6px;">
+        <h4>Saved Dataset Warehouse</h4>
+        <span id="warehouse-count" class="badge">0 saved</span>
+      </div>
+      <div id="warehouse-list" class="scraped-list">
+        <div class="state-card"><span>No saved datasets yet.</span></div>
+      </div>
+    </main>
+
+    <!-- =========================================================
+         TAB 2: INTERACTIVE DATA CLEANER & ETL
+         ========================================================= -->
+    <main id="tab-cleaner" class="tab-pane">
+      <div id="cleaner-empty" class="empty-analytics-card">
+        <div class="empty-icon">🧹</div>
+        <h3>No Dataset Loaded</h3>
+        <p>Load or extract a dataset in the Warehouse tab to clean, transform, and engineer new columns.</p>
+        <button class="btn btn-primary btn-sm btn-go-warehouse">Go to Warehouse</button>
+      </div>
+
+      <div id="cleaner-content" style="display:none;">
+        <!-- Toolbar: Undo, Redo, Export -->
+        <div class="dataset-meta-bar">
+          <div class="meta-actions">
+            <button id="btn-cleaner-undo" class="btn btn-ghost btn-xs" disabled>↩ Undo</button>
+            <button id="btn-cleaner-redo" class="btn btn-ghost btn-xs" disabled>↪ Redo</button>
+          </div>
+          <div class="meta-actions">
+            <button id="btn-cleaner-dedup" class="btn btn-secondary btn-xs">✨ Remove Duplicates</button>
+            <button id="btn-cleaner-export" class="btn btn-accent btn-xs">⬇ Export CSV</button>
+          </div>
+        </div>
+
+        <div id="cleaner-feedback" class="sync-status-msg success" style="display:none;"></div>
+
+        <!-- AI Conversational Cleaner -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🪄 AI Conversational Cleaner</span>
+            <span class="badge-glow">BYO Key</span>
+          </div>
+          <div class="qa-input-row">
+            <input type="text" id="input-ai-clean-cmd" class="input-server" placeholder="e.g. Fill missing values with median & trim text">
+            <button id="btn-run-ai-clean" class="btn btn-primary btn-sm">Apply</button>
+          </div>
+        </div>
+
+        <!-- Transformation Grid -->
+        <div class="wide-grid-2">
+          <!-- Missing Values Imputer -->
+          <div class="card">
+            <div class="card-header"><span class="card-title">🩹 Missing Value Imputer</span></div>
+            <div class="control-row">
+              <div class="control-group">
+                <label>Target Column</label>
+                <select id="clean-missing-col" class="form-select"></select>
+              </div>
+              <div class="control-group">
+                <label>Strategy</label>
+                <select id="clean-missing-strategy" class="form-select">
+                  <option value="median">Median (Numeric)</option>
+                  <option value="mean">Mean (Numeric)</option>
+                  <option value="mode">Mode (Most Frequent)</option>
+                  <option value="ffill">Forward Fill</option>
+                  <option value="bfill">Backward Fill</option>
+                  <option value="zero">Fill with 0</option>
+                  <option value="drop">Drop Missing Rows</option>
+                </select>
+              </div>
+            </div>
+            <button id="btn-apply-missing" class="btn btn-secondary btn-block" style="margin-top:8px;">Apply Imputation</button>
+          </div>
+
+          <!-- Outlier Filter -->
+          <div class="card">
+            <div class="card-header"><span class="card-title">📉 Outlier Removal Filter</span></div>
+            <div class="control-row">
+              <div class="control-group">
+                <label>Numeric Column</label>
+                <select id="clean-outlier-col" class="form-select"></select>
+              </div>
+              <div class="control-group">
+                <label>Method</label>
+                <select id="clean-outlier-method" class="form-select">
+                  <option value="iqr">IQR (1.5× Fence)</option>
+                  <option value="zscore">Z-Score (&gt; 3σ)</option>
+                </select>
+              </div>
+            </div>
+            <button id="btn-apply-outliers" class="btn btn-secondary btn-block" style="margin-top:8px;">Filter Outliers</button>
+          </div>
+
+          <!-- Text Standardization & Column Ops -->
+          <div class="card">
+            <div class="card-header"><span class="card-title">🔤 Text & Column Manager</span></div>
+            <div class="control-row">
+              <div class="control-group">
+                <label>Column</label>
+                <select id="clean-text-col" class="form-select"></select>
+              </div>
+              <div class="control-group">
+                <label>Operation</label>
+                <select id="clean-text-op" class="form-select">
+                  <option value="trim">Trim Whitespace</option>
+                  <option value="title">Title Case</option>
+                  <option value="upper">UPPERCASE</option>
+                  <option value="lower">lowercase</option>
+                </select>
+              </div>
+            </div>
+            <div class="button-row" style="margin-top:8px;">
+              <button id="btn-apply-text" class="btn btn-secondary btn-sm">Format Text</button>
+              <button id="btn-drop-col" class="btn btn-ghost btn-sm" style="color:#fca5a5;">🗑 Drop Column</button>
+            </div>
+          </div>
+
+          <!-- Formula / Calculated Column Builder -->
+          <div class="card">
+            <div class="card-header"><span class="card-title">🧮 Calculated Formula Column</span></div>
+            <div class="control-row">
+              <div class="control-group">
+                <label>New Column Name</label>
+                <input type="text" id="formula-col-name" class="input-server" placeholder="e.g. Profit">
+              </div>
+              <div class="control-group">
+                <label>Formula Expression</label>
+                <input type="text" id="formula-expr" class="input-server" placeholder="e.g. [Revenue] - [Cost]">
+              </div>
+            </div>
+            <button id="btn-apply-formula" class="btn btn-primary btn-block" style="margin-top:8px;">➕ Compute Column</button>
+          </div>
+        </div>
+
+        <!-- Interactive Live Data Grid -->
+        <div class="table-preview-card">
+          <div class="preview-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+            <div>
+              <h4>📋 Interactive Data Grid</h4>
+              <span class="meta-sub">Click header to sort • Click any cell to edit inline</span>
+            </div>
+            <span id="cleaner-shape-badge" class="badge">0 × 0</span>
+          </div>
+          <div class="grid-toolbar">
+            <input type="text" id="grid-search-input" class="input-server" placeholder="🔍 Filter rows by keyword..." style="flex:1;">
+            <div class="grid-pager">
+              <button id="btn-grid-prev" class="btn btn-ghost btn-xs">◀</button>
+              <span id="grid-page-label" class="meta-sub">1 / 1</span>
+              <button id="btn-grid-next" class="btn btn-ghost btn-xs">▶</button>
+            </div>
+          </div>
+          <div class="table-scroll-wrap">
+            <table class="data-table interactive-grid">
+              <thead id="cleaner-thead"></thead>
+              <tbody id="cleaner-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- =========================================================
+         TAB 3: SMART ANALYTICS (PROFILE, CORRELATION, PIVOT, ANOMALIES, FORECAST)
+         ========================================================= -->
+    <main id="tab-analytics" class="tab-pane">
+      <div id="analytics-empty-state" class="empty-analytics-card">
+        <div class="empty-icon">🧠</div>
+        <h3>No Dataset Loaded</h3>
+        <p>Load a table from the Warehouse tab to compute correlations, pivot tables, anomalies, and forecasts.</p>
+        <button class="btn btn-primary btn-sm btn-go-warehouse">Go to Warehouse</button>
+      </div>
+
+      <div id="analytics-content" style="display:none;">
+        <!-- KPI Summary Grid -->
+        <div class="kpi-grid-4">
+          <div class="kpi-card"><span class="kpi-label">Rows</span><span id="kpi-rows" class="kpi-val">0</span></div>
+          <div class="kpi-card"><span class="kpi-label">Columns</span><span id="kpi-cols" class="kpi-val">0</span></div>
+          <div class="kpi-card"><span class="kpi-label">Health</span><span id="kpi-health" class="kpi-val">100%</span></div>
+          <div class="kpi-card"><span class="kpi-label">Missing</span><span id="kpi-missing" class="kpi-val">0</span></div>
+        </div>
+
+        <!-- Automated Insights -->
+        <div class="insights-card">
+          <div class="insights-header">
+            <h4>💡 Smart Statistical Insights</h4>
+            <span class="badge-glow">Auto-EDA</span>
+          </div>
+          <div id="insights-list" class="insights-list"></div>
+        </div>
+
+        <!-- Column Stats Table (Click row to inspect distribution) -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">📊 Column Statistical Summary</span>
+            <span class="badge">Click row to inspect</span>
+          </div>
+          <div class="table-scroll-wrap">
+            <table class="data-table clickable-rows">
+              <thead>
+                <tr><th>Column</th><th>Type</th><th>Missing</th><th>Mean / Top</th><th>Min – Max / Unique</th></tr>
+              </thead>
+              <tbody id="stats-summary-tbody"></tbody>
+            </table>
+          </div>
+          <div id="col-inspector-box" style="display:none; margin-top:8px;">
+            <div class="sub-header" style="margin-bottom:4px;">
+              <h4 id="col-inspector-title">Distribution</h4>
+              <button id="btn-close-col-inspector" class="btn btn-ghost btn-xs">✕</button>
+            </div>
+            <div class="chart-canvas-box" style="height:160px;">
+              <canvas id="col-inspector-canvas"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pearson Correlation Matrix Heatmap -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🔥 Pearson Correlation Matrix</span>
+            <span class="badge">Numeric Cols</span>
+          </div>
+          <div id="correlation-matrix-box" class="table-scroll-wrap">
+            <div class="empty-state">Need at least 2 numeric columns.</div>
+          </div>
+        </div>
+
+        <!-- Interactive Pivot Table Matrix -->
+        <div class="card">
+          <div class="card-header"><span class="card-title">🧮 Interactive Pivot Table Matrix</span></div>
+          <div class="control-row">
+            <div class="control-group">
+              <label>Row Group</label>
+              <select id="pivot-row-col" class="form-select"></select>
+            </div>
+            <div class="control-group">
+              <label>Column Split (Optional)</label>
+              <select id="pivot-col-col" class="form-select"></select>
+            </div>
+          </div>
+          <div class="control-row" style="margin-top:6px;">
+            <div class="control-group">
+              <label>Value Metric</label>
+              <select id="pivot-val-col" class="form-select"></select>
+            </div>
+            <div class="control-group">
+              <label>Aggregation</label>
+              <select id="pivot-agg" class="form-select">
+                <option value="sum">Sum</option>
+                <option value="avg">Average</option>
+                <option value="count">Count</option>
+                <option value="min">Min</option>
+                <option value="max">Max</option>
+              </select>
+            </div>
+          </div>
+          <button id="btn-build-pivot" class="btn btn-secondary btn-block" style="margin-top:8px;">Generate Pivot Heatmap</button>
+          <div id="pivot-result-box" class="table-scroll-wrap" style="margin-top:8px;"></div>
+        </div>
+
+        <!-- Linear Trend Forecast -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">📈 Trend & Linear Forecast</span>
+            <span id="forecast-r2-badge" class="badge">OLS</span>
+          </div>
+          <div class="control-row">
+            <div class="control-group">
+              <label>Sequence / X-Axis</label>
+              <select id="forecast-x-col" class="form-select"></select>
+            </div>
+            <div class="control-group">
+              <label>Metric / Y-Axis</label>
+              <select id="forecast-y-col" class="form-select"></select>
+            </div>
+            <div class="control-group">
+              <label>Steps</label>
+              <input type="number" id="forecast-steps" class="input-server" value="5" min="1" max="20">
+            </div>
+          </div>
+          <button id="btn-run-forecast" class="btn btn-accent btn-block" style="margin-top:8px;">Extrapolate Forecast</button>
+          <div class="chart-canvas-box" style="margin-top:8px;">
+            <canvas id="forecast-chart-canvas"></canvas>
+          </div>
+        </div>
+
+        <!-- Unsupervised K-Means Clustering -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🎯 K-Means Clustering (Unsupervised ML)</span>
+            <span id="kmeans-inertia-badge" class="badge">Pure JS ML</span>
+          </div>
+          <div class="control-row">
+            <div class="control-group">
+              <label>Clusters (K)</label>
+              <select id="kmeans-k-select" class="form-select">
+                <option value="2">2 Clusters</option>
+                <option value="3" selected>3 Clusters</option>
+                <option value="4">4 Clusters</option>
+                <option value="5">5 Clusters</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label>Scatter X-Axis</label>
+              <select id="kmeans-x-col" class="form-select"></select>
+            </div>
+            <div class="control-group">
+              <label>Scatter Y-Axis</label>
+              <select id="kmeans-y-col" class="form-select"></select>
+            </div>
+          </div>
+          <button id="btn-run-kmeans" class="btn btn-primary btn-block" style="margin-top:8px;">Run K-Means Segmentation</button>
+          <div id="kmeans-centroids-box" class="table-scroll-wrap" style="margin-top:8px;"></div>
+          <div id="kmeans-chart-wrap" class="chart-canvas-box" style="margin-top:8px; display:none;">
+            <canvas id="kmeans-chart-canvas"></canvas>
+          </div>
+        </div>
+
+        <!-- Anomaly Audit -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">🚨 Z-Score Anomaly Audit (&gt; 2.5σ)</span>
+            <span id="anomaly-count-badge" class="badge">0 flags</span>
+          </div>
+          <div id="anomaly-list" class="insights-list"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- =========================================================
+         TAB 4: GRAPH BUILDER (10+ ARCHETYPES & PIN TO REPORT)
+         ========================================================= -->
+    <main id="tab-builder" class="tab-pane">
+      <div id="builder-empty" class="empty-analytics-card">
+        <div class="empty-icon">📊</div>
+        <h3>No Dataset Loaded</h3>
+        <p>Load a dataset in the Warehouse tab to build interactive charts and pin them to your Dashboard Report.</p>
+        <button class="btn btn-primary btn-sm btn-go-warehouse">Go to Warehouse</button>
+      </div>
+
+      <div id="builder-content" style="display:none;">
+        <div class="studio-card">
+          <div class="studio-header">
+            <h4>🎨 Chart Studio</h4>
+            <div class="meta-actions">
+              <button id="btn-auto-pick-chart" class="btn btn-secondary btn-xs" title="Cycle smart chart recommendations">✨ Auto Pick</button>
+              <button id="btn-export-chart-png" class="btn btn-ghost btn-xs">🖼 PNG</button>
+              <button id="btn-pin-chart" class="btn btn-accent btn-xs">📌 Pin</button>
+            </div>
+          </div>
+
+          <div class="chart-type-pills" id="chart-type-selector" style="flex-wrap:wrap;">
+            <button class="pill-btn active" data-type="bar">Column</button>
+            <button class="pill-btn" data-type="horizontalBar">Bar</button>
+            <button class="pill-btn" data-type="line">Line</button>
+            <button class="pill-btn" data-type="area">Area</button>
+            <button class="pill-btn" data-type="pie">Pie</button>
+            <button class="pill-btn" data-type="doughnut">Donut</button>
+            <button class="pill-btn" data-type="polarArea">Polar</button>
+            <button class="pill-btn" data-type="radar">Radar</button>
+            <button class="pill-btn" data-type="scatter">Scatter</button>
+          </div>
+
+          <div class="control-row">
+            <div class="control-group">
+              <label>X-Axis (Dimension)</label>
+              <select id="select-x-col" class="form-select"></select>
+            </div>
+            <div class="control-group">
+              <label>Y-Axis (Metric)</label>
+              <select id="select-y-col" class="form-select"></select>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <div class="control-group">
+              <label>Group By (Optional)</label>
+              <select id="select-group-col" class="form-select"></select>
+            </div>
+            <div class="control-group">
+              <label>Aggregation</label>
+              <select id="select-agg-fn" class="form-select">
+                <option value="sum">Sum</option>
+                <option value="avg">Average</option>
+                <option value="count">Count</option>
+                <option value="min">Min</option>
+                <option value="max">Max</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label>Palette</label>
+              <select id="select-palette" class="form-select">
+                <option value="cosmic">Cosmic Neon</option>
+                <option value="ocean">Ocean Cyan</option>
+                <option value="emerald">Aurora Green</option>
+                <option value="sunset">Ember Sunset</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <div class="control-group">
+              <label>Custom Chart Title</label>
+              <input type="text" id="input-chart-title" class="input-server" placeholder="Auto-generated title...">
+            </div>
+            <div class="toggle-group">
+              <label class="toggle-check"><input type="checkbox" id="chk-chart-grid" checked> Grid</label>
+              <label class="toggle-check"><input type="checkbox" id="chk-chart-legend" checked> Legend</label>
+            </div>
+          </div>
+
+          <div class="chart-canvas-box" style="height: 260px;">
+            <canvas id="sidepanel-chart-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- =========================================================
+         TAB 5: EXECUTIVE DASHBOARD REPORT BUILDER
+         ========================================================= -->
+    <main id="tab-report" class="tab-pane">
+      <div class="dataset-meta-bar">
+        <div>
+          <h4 style="font-size:13px;">📋 Executive Dashboard Report</h4>
+          <span id="report-pinned-count" class="meta-sub">0 pinned visuals</span>
+        </div>
+        <div class="meta-actions">
+          <button id="btn-generate-report-narrative" class="btn btn-primary btn-xs">✨ AI Briefing</button>
+          <button id="btn-export-html-report" class="btn btn-accent btn-xs">⬇ HTML Report</button>
+          <button id="btn-print-pdf-report" class="btn btn-ghost btn-xs">🖨 Print/PDF</button>
+        </div>
+      </div>
+
+      <div id="report-narrative-box" class="ai-card" style="display:none;">
+        <h4 id="report-narrative-headline" style="color:#38bdf8;">Executive Headline</h4>
+        <p id="report-narrative-body" class="dossier-summary" style="margin-top:4px;"></p>
+        <ul id="report-narrative-steps" class="dossier-list"></ul>
+      </div>
+
+      <div id="report-empty" class="empty-analytics-card">
+        <div class="empty-icon">📌</div>
+        <h3>No Charts Pinned Yet</h3>
+        <p>Create visuals in the <strong>Graphs</strong> tab and click <strong>"📌 Pin to Report"</strong> to assemble your multi-chart dashboard.</p>
+        <button id="btn-goto-builder" class="btn btn-primary btn-sm">Open Graph Builder</button>
+      </div>
+
+      <div id="pinned-charts-grid" class="pinned-charts-grid"></div>
+    </main>
+
+    <!-- =========================================================
+         TAB 6: PREDICTIVE AI (BYO API KEY ENGINE)
+         ========================================================= -->
+    <main id="tab-ai-ml" class="tab-pane">
+      <div id="ai-key-missing-notice" class="ai-banner-card warning" style="display:none;">
+        <div class="ai-banner-icon">🔑</div>
+        <div>
+          <h4>API Key Required</h4>
+          <p>Add your Google Gemini or OpenAI API Key in Settings to run AI predictions, dossiers, and Q&amp;A without Python ML.</p>
+          <button id="btn-goto-ai-settings" class="btn btn-secondary btn-xs" style="margin-top:6px;">Go to Settings →</button>
+        </div>
+      </div>
+
+      <div id="ai-dataset-missing-notice" class="empty-analytics-card">
+        <div class="empty-icon">🤖</div>
+        <h3>No Dataset Selected</h3>
+        <p>Extract a table or upload a CSV in the Warehouse tab to run AI predictions.</p>
+        <button class="btn btn-primary btn-sm btn-go-warehouse">Go to Warehouse</button>
+      </div>
+
+      <div id="ai-workspace-content" style="display:none;">
+        <!-- Predictive What-If Simulator -->
+        <div class="ai-card">
+          <div class="ai-card-header">
+            <div>
+              <h4>🔮 Predictive ML &amp; What-If Simulator</h4>
+              <span class="ai-card-sub">Local JS ML (Linear Regression / KNN) + Optional AI Explainer</span>
+            </div>
+            <span class="badge-glow">Hybrid ML</span>
+          </div>
+
+          <div class="control-row" style="margin-top: 8px;">
+            <div class="control-group">
+              <label for="select-predict-target">Target Column:</label>
+              <select id="select-predict-target" class="form-select"></select>
+            </div>
+            <div class="control-group">
+              <label for="select-ml-algo">ML Algorithm:</label>
+              <select id="select-ml-algo" class="form-select">
+                <option value="auto" selected>Auto (Linear Reg / KNN)</option>
+                <option value="linear_regression">Multiple Linear Regression</option>
+                <option value="knn">K-Nearest Neighbors (KNN)</option>
+                <option value="llm">LLM Only (BYO API Key)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="sub-header" style="margin-top: 8px;">
+            <span class="feature-inputs-title" style="margin:0;">Interactive What-If Sliders &amp; Inputs:</span>
+            <div class="meta-actions">
+              <label class="toggle-check" style="font-size:10px;"><input type="checkbox" id="chk-live-ml" checked> Live Predict</label>
+              <button id="btn-random-sample" class="btn btn-ghost btn-xs" title="Load a random row from dataset">🎲 Random Row</button>
+            </div>
+          </div>
+          <div id="dynamic-feature-inputs" class="feature-inputs-grid"></div>
+
+          <button id="btn-run-prediction" class="btn btn-accent btn-block" style="margin-top: 10px;">⚡ Train ML &amp; Predict</button>
+
+          <div id="prediction-result-box" class="prediction-output-box" style="display:none;">
+            <div class="pred-header">
+              <span class="pred-label">Predicted Outcome:</span>
+              <span id="pred-value" class="pred-badge-val">--</span>
+            </div>
+            <div class="pred-meta-row">
+              <span id="pred-confidence">Confidence: --</span>
+              <span id="pred-type">Type: --</span>
+            </div>
+            <p id="pred-explanation" class="pred-expl"></p>
+            <div class="pred-factors-title">Explainable AI Driving Factors:</div>
+            <div id="pred-factors-list" class="pred-factors-list"></div>
+            <div class="pred-advice-box">
+              <strong>💡 What-If Recommendation:</strong>
+              <span id="pred-advice-text"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Executive AI Dossier -->
+        <div class="ai-card">
+          <div class="ai-card-header">
+            <div>
+              <h4>📋 Executive Intelligence Dossier</h4>
+              <span class="ai-card-sub">Domain detection, findings &amp; strategic actions</span>
+            </div>
+          </div>
+          <button id="btn-generate-ai-dossier" class="btn btn-primary btn-block" style="margin-top: 8px;">✨ Generate AI Analysis &amp; Recommendations</button>
+          <div id="ai-dossier-result" style="display:none; margin-top: 10px;">
+            <div class="dossier-domain-pill">
+              <span id="dossier-domain">Domain</span>
+              <span id="dossier-confidence">95% Conf</span>
+            </div>
+            <p id="dossier-summary" class="dossier-summary"></p>
+            <h5 class="dossier-subheading">Key Quantitative Findings:</h5>
+            <ul id="dossier-findings" class="dossier-list"></ul>
+            <h5 class="dossier-subheading">Identified Risks &amp; Bottlenecks:</h5>
+            <ul id="dossier-risks" class="dossier-list warning-list"></ul>
+            <h5 class="dossier-subheading">Prescriptive Recommendations:</h5>
+            <div id="dossier-recommendations" class="recs-container"></div>
+          </div>
+        </div>
+
+        <!-- Natural Language Q&A -->
+        <div class="ai-card">
+          <div class="ai-card-header">
+            <div>
+              <h4>💬 Conversational Dataset Q&amp;A</h4>
+              <span class="ai-card-sub">Interactive multi-turn chat over your data</span>
+            </div>
+            <button id="btn-clear-qa-chat" class="btn btn-ghost btn-xs">Clear</button>
+          </div>
+          <div class="chip-row" id="qa-suggestion-chips">
+            <button class="chip-btn" data-q="What are the top 3 key trends in this dataset?">📈 Key trends</button>
+            <button class="chip-btn" data-q="Which category or segment performs best?">🏆 Top segment</button>
+            <button class="chip-btn" data-q="Are there any anomalies or risks I should focus on?">⚠️ Risks &amp; outliers</button>
+          </div>
+          <div id="qa-chat-thread" class="qa-chat-thread"></div>
+          <div class="qa-input-row" style="margin-top: 6px;">
+            <input type="text" id="input-dataset-question" placeholder="Ask anything about your data (press Enter)..." class="input-server">
+            <button id="btn-ask-data-question" class="btn btn-accent btn-sm">Ask</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- =========================================================
+         TAB 7: SETTINGS, THEMES & OPTIONAL CLOUD BRIDGE
+         ========================================================= -->
+    <main id="tab-bridge" class="tab-pane">
+      <!-- Theme Switcher -->
+      <div class="card">
+        <div class="card-header"><span class="card-title">🎨 Appearance &amp; Theme</span></div>
+        <div class="control-group">
+          <label for="select-ui-theme">Color Theme</label>
+          <select id="select-ui-theme" class="form-select">
+            <option value="light" selected>Whitish Blue Light (Default)</option>
+            <option value="cosmic">Cosmic Neon Dark</option>
+            <option value="oled">OLED Pure Black</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- AI Engine API Key Setup -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">🔑 AI Engine Settings (Your Own ML)</span>
+          <span class="badge-glow">BYO Key</span>
+        </div>
+        <p class="card-desc">Your API key powers predictions, conversational cleaning, dashboard narratives, and recommendations completely inside the extension.</p>
+
+        <div class="control-group" style="margin-top: 6px;">
+          <label for="select-ai-provider">AI Provider</label>
+          <select id="select-ai-provider" class="form-select">
+            <option value="gemini" selected>Google Gemini (Recommended • Free Tier)</option>
+            <option value="openai">OpenAI (GPT-4o Mini)</option>
+          </select>
+        </div>
+
+        <div class="control-group" style="margin-top: 8px;">
+          <label for="input-api-key">API Key</label>
+          <div style="display: flex; gap: 6px;">
+            <input type="password" id="input-api-key" placeholder="AIzaSy... or sk-..." class="input-server" style="flex:1;">
+            <button id="btn-toggle-key-visibility" class="btn btn-ghost btn-xs" title="Show/Hide">👁</button>
+          </div>
+        </div>
+
+        <div class="button-row" style="margin-top: 10px;">
+          <button id="btn-save-api-key" class="btn btn-primary btn-sm">Save Key</button>
+          <button id="btn-test-api-key" class="btn btn-secondary btn-sm">Test Key</button>
+        </div>
+        <div id="key-test-feedback" class="sync-status-msg" style="display:none; margin-top:8px;"></div>
+      </div>
+
+      <!-- Optional Backend Server Bridge -->
+      <div class="bridge-status-card">
+        <div class="bridge-status-header">
+          <span class="bridge-icon">☁️</span>
+          <div>
+            <h3>Optional Flask Backend Sync</h3>
+            <span id="bridge-status-text" class="bridge-sub">Standalone Mode (No Server Needed)</span>
+          </div>
+        </div>
+        <div class="server-config-row">
+          <input type="text" id="input-server-url" value="http://127.0.0.1:5000" class="input-server">
+          <button id="btn-ping-server" class="btn btn-secondary btn-sm">Ping</button>
+        </div>
+        <button id="btn-sync-to-server" class="btn btn-subtle btn-block" style="margin-top:4px;">Push Active Dataset to Flask Server</button>
+        <div id="sync-result" class="sync-status-msg" style="display:none;"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

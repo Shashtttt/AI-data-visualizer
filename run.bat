@@ -37,8 +37,10 @@ if not exist datasets (
 )
 
 :: Create sample datasets if they don't exist
-echo [INFO] Generating sample datasets for testing...
-python generate_datasets.py
+if exist scripts\generate_datasets.py (
+    echo [INFO] Generating sample datasets for testing...
+    python scripts\generate_datasets.py
+)
 
 echo.
 echo ===================================================

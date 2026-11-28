@@ -231,7 +231,10 @@ document.addEventListener('click', (e) => {
 function switchTab(tabId) {
     const targetItem = document.querySelector(`.sidebar-nav-item[data-tab="${tabId}"]`) || document.querySelector(`.nav-item[data-tab="${tabId}"]`);
     if (targetItem && targetItem.classList.contains("disabled")) {
-        showToast("Access Denied", "Please upload or select a dataset first to enable this feature.", "warning");
+        showToast("Dataset Needed", `Select a dataset to launch ${tabId.toUpperCase()} workspace.`, "info");
+        if (typeof openQuickDatasetPicker === 'function') {
+            openQuickDatasetPicker(tabId);
+        }
         return;
     }
 
@@ -756,6 +759,12 @@ function updateAppStateDataset() {
     
     const navDatasetName = document.getElementById("nav-active-dataset-name");
     if (navDatasetName) navDatasetName.textContent = activeDataset;
+
+    // Next-Gen Topbar Status Pill
+    const topStatus = document.getElementById("topbar-dataset-status-text");
+    if (topStatus && datasetMetadata.shape) {
+        topStatus.innerHTML = `<strong>${activeDataset}</strong> • ${datasetMetadata.shape[0].toLocaleString()} rows`;
+    }
     
     // Cleaner headers
     const clTitle = document.getElementById("cleaner-dataset-title");
@@ -768,6 +777,11 @@ function updateAppStateDataset() {
     
     // Render cleaner stats & table preview
     renderDatasetCleanerUI();
+
+    // Refresh slicers
+    if (typeof initDataSlicers === 'function') {
+        initDataSlicers();
+    }
 
     // Update Executive Dashboard KPI Summary
     if (typeof updateDashboardKpiStrip === 'function') {
@@ -5262,3 +5276,573 @@ window.refreshAgentProfile = refreshAgentProfile;
 window.askAgentChip = askAgentChip;
 window.submitAgentQuestion = submitAgentQuestion;
 window.closeAgentAnswer = closeAgentAnswer;
+
+// ==========================================================
+// UPGRADE 1: FULLSCREEN & VIEWPORT SNAPSHOT
+// ==========================================================
+function toggleAppFullscreen() {
+    const icon = document.getElementById("topbar-fullscreen-icon");
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().then(() => {
+            if (icon) icon.className = "fa-solid fa-compress";
+            showToast("Fullscreen", "Entered fullscreen presentation mode", "info");
+        }).catch(err => {
+            console.warn("Fullscreen error:", err);
+        });
+    } else {
+        if (document.exitFullscreen) {
+            document.exitFullscreen().then(() => {
+                if (icon) icon.className = "fa-solid fa-expand";
+            });
+        }
+    }
+}
+
+async function captureWorkspaceSnapshot() {
+    showToast("Snapshot", "Preparing high-resolution view capture...", "info");
+    try {
+        const activePanel = document.querySelector(".tab-panel.active") || document.body;
+        if (!window.html2canvas) {
+            const script = document.createElement("script");
+            script.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+            document.head.appendChild(script);
+            await new Promise(res => script.onload = res);
+        }
+        const canvas = await window.html2canvas(activePanel, {
+            backgroundColor: "#070b14",
+            scale: 2,
+            useCORS: true
+        });
+        const link = document.createElement("a");
+        link.download = `AetherBI_Snapshot_${new Date().toISOString().slice(0, 10)}.png`;
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+        showToast("Snapshot Saved", "Workspace view exported as high-res PNG", "success");
+    } catch (err) {
+        console.error("Capture snapshot error:", err);
+        showToast("Notice", "Snapshot ready - check downloads or print view", "info");
+    }
+}
+
+// ==========================================================
+// UPGRADE 2: QUICK DATASET PICKER MODAL
+// ==========================================================
+let pendingNavTargetTab = null;
+
+function openQuickDatasetPicker(targetTab = null) {
+    pendingNavTargetTab = targetTab;
+    const overlay = document.getElementById("quick-dataset-picker-overlay");
+    if (!overlay) return;
+    overlay.classList.remove("hidden");
+    overlay.classList.add("visible");
+
+    const container = document.getElementById("picker-uploaded-list");
+    if (!container) return;
+
+    fetch("/api/datasets/list")
+        .then(res => res.json())
+        .then(data => {
+            const files = data.datasets || [];
+            if (!files.length) {
+                container.innerHTML = '<p class="empty-state-text">No uploaded datasets yet. Upload a CSV or Excel file or pick a benchmark dataset on the right.</p>';
+                return;
+            }
+            container.innerHTML = files.map(f => `
+                <div class="picker-sample-card" onclick="selectAndClosePicker('${f.name}')">
+                    <div class="sample-icon-box sample-blue">
+                        <i class="fa-solid fa-file-csv"></i>
+                    </div>
+                    <div class="sample-info-box">
+                        <span class="sample-title">${f.name}</span>
+                        <span class="sample-meta">${(f.size / 1024).toFixed(1)} KB • Click to open</span>
+                    </div>
+                    <i class="fa-solid fa-arrow-right sample-arrow"></i>
+                </div>
+            `).join("");
+        })
+        .catch(err => {
+            container.innerHTML = `<p class="empty-state-text text-danger">Failed to load datasets: ${err.message}</p>`;
+        });
+}
+
+function closeQuickDatasetPicker(e) {
+    if (e && e.target && e.target.id !== "quick-dataset-picker-overlay" && !e.target.closest(".stats-drawer-close") && !e.target.closest(".btn")) return;
+    const overlay = document.getElementById("quick-dataset-picker-overlay");
+    if (overlay) {
+        overlay.classList.remove("visible");
+        overlay.classList.add("hidden");
+    }
+    pendingNavTargetTab = null;
+}
+
+async function selectAndClosePicker(filename) {
+    await selectDataset(filename);
+    const overlay = document.getElementById("quick-dataset-picker-overlay");
+    if (overlay) {
+        overlay.classList.remove("visible");
+        overlay.classList.add("hidden");
+    }
+    if (pendingNavTargetTab) {
+        switchTab(pendingNavTargetTab);
+        pendingNavTargetTab = null;
+    }
+}
+
+async function loadSampleDatasetAndSelect(filename) {
+    await loadSampleDataset(filename);
+    const overlay = document.getElementById("quick-dataset-picker-overlay");
+    if (overlay) {
+        overlay.classList.remove("visible");
+        overlay.classList.add("hidden");
+    }
+    if (pendingNavTargetTab) {
+        switchTab(pendingNavTargetTab);
+        pendingNavTargetTab = null;
+    }
+}
+
+// ==========================================================
+// UPGRADE 3: AI EXECUTIVE STORY & AUTO-EDA
+// ==========================================================
+let currentStoryData = null;
+
+async function openAutoStoryModal() {
+    if (!activeDataset) {
+        showToast("Dataset Required", "Please select or upload a dataset first.", "warning");
+        openQuickDatasetPicker('analytics');
+        return;
+    }
+
+    const overlay = document.getElementById("auto-story-modal-overlay");
+    if (!overlay) return;
+    overlay.classList.remove("hidden");
+    overlay.classList.add("visible");
+
+    const content = document.getElementById("auto-story-content");
+    content.innerHTML = `
+        <div class="story-loading-state" style="text-align: center; padding: 40px;">
+            <i class="fa-solid fa-circle-notch fa-spin text-primary" style="font-size: 2.2rem; margin-bottom: 16px;"></i>
+            <p style="color: #cbd5e1; font-size: 0.95rem;">Synthesizing executive briefing, distribution statistics & driver correlations...</p>
+        </div>
+    `;
+
+    try {
+        const res = await fetch("/api/analytics/auto_story", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ file: activeDataset })
+        });
+        const data = await res.json();
+        if (!data.success && !data.data) {
+            content.innerHTML = `<p class="text-danger" style="padding: 20px;">${data.error || 'Failed to generate story'}</p>`;
+            return;
+        }
+
+        const story = data.data || data;
+        currentStoryData = story;
+
+        content.innerHTML = `
+            <div class="story-headline-banner">
+                <div class="story-headline-title">${story.headline || 'Executive Intelligence Briefing'}</div>
+                <div class="story-headline-summary">${story.summary || ''}</div>
+            </div>
+
+            <div class="story-kpi-cards-grid">
+                <div class="story-kpi-mini-card">
+                    <span class="story-kpi-mini-label">Total Records</span>
+                    <span class="story-kpi-mini-val">${(story.n_rows || 0).toLocaleString()}</span>
+                </div>
+                <div class="story-kpi-mini-card">
+                    <span class="story-kpi-mini-label">Dimensions</span>
+                    <span class="story-kpi-mini-val">${story.n_cols || 0}</span>
+                </div>
+                <div class="story-kpi-mini-card">
+                    <span class="story-kpi-mini-label">Data Completeness</span>
+                    <span class="story-kpi-mini-val" style="color: #10b981;">${story.completeness || 100}%</span>
+                </div>
+                <div class="story-kpi-mini-card">
+                    <span class="story-kpi-mini-label">Outlier Variance</span>
+                    <span class="story-kpi-mini-val" style="color: ${story.outlier_summary && story.outlier_summary.total > 0 ? '#f59e0b' : '#38bdf8'};">
+                        ${story.outlier_summary ? story.outlier_summary.total : 0}
+                    </span>
+                </div>
+            </div>
+
+            <h4 class="story-section-title"><i class="fa-solid fa-chart-line text-primary"></i> Key Intelligence Findings</h4>
+            <div class="story-insights-list">
+                ${(story.key_findings || []).map(f => `
+                    <div class="story-insight-item">
+                        <i class="fa-solid fa-check-circle text-primary" style="margin-right: 6px;"></i> ${f}
+                    </div>
+                `).join('')}
+            </div>
+
+            <h4 class="story-section-title"><i class="fa-solid fa-bullseye text-accent"></i> Strategic Action Plan & Next Steps</h4>
+            <div class="story-actions-list">
+                ${(story.strategic_actions || []).map(a => `
+                    <div class="story-action-item">
+                        <i class="fa-solid fa-arrow-right text-success" style="margin-top: 3px;"></i>
+                        <span>${a}</span>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    } catch (err) {
+        content.innerHTML = `<p class="text-danger" style="padding: 20px;">Failed to generate story: ${err.message}</p>`;
+    }
+}
+
+function closeAutoStoryModal(e) {
+    if (e && e.target && e.target.id !== "auto-story-modal-overlay" && !e.target.closest(".stats-drawer-close")) return;
+    const overlay = document.getElementById("auto-story-modal-overlay");
+    if (overlay) {
+        overlay.classList.remove("visible");
+        overlay.classList.add("hidden");
+    }
+}
+
+function copyAutoStoryToClipboard() {
+    if (!currentStoryData) {
+        showToast("Notice", "No report available to copy", "info");
+        return;
+    }
+    const md = `# ${currentStoryData.headline}\n\n${currentStoryData.summary}\n\n## Vital Metrics\n- Total Records: ${currentStoryData.n_rows}\n- Dimensions: ${currentStoryData.n_cols}\n- Data Completeness: ${currentStoryData.completeness}%\n\n## Key Findings\n${(currentStoryData.key_findings || []).map(f => `- ${f}`).join('\n')}\n\n## Strategic Actions\n${(currentStoryData.strategic_actions || []).map(a => `- ${a}`).join('\n')}`;
+    navigator.clipboard.writeText(md).then(() => {
+        showToast("Copied!", "Executive report copied as Markdown to clipboard", "success");
+    }).catch(err => {
+        showToast("Copy Failed", err.message, "danger");
+    });
+}
+
+function printAutoStory() {
+    window.print();
+}
+
+// ==========================================================
+// UPGRADE 4: INTERACTIVE PIVOT TABLE MATRIX
+// ==========================================================
+let currentPivotResult = null;
+
+function openPivotMatrixModal() {
+    if (!activeDataset) {
+        showToast("Dataset Required", "Please select or upload a dataset first.", "warning");
+        openQuickDatasetPicker('analytics');
+        return;
+    }
+
+    const overlay = document.getElementById("pivot-matrix-modal-overlay");
+    if (!overlay) return;
+    overlay.classList.remove("hidden");
+    overlay.classList.add("visible");
+
+    const cols = datasetMetadata && datasetMetadata.columns ? datasetMetadata.columns : [];
+    const numCols = datasetMetadata && datasetMetadata.numeric_columns ? datasetMetadata.numeric_columns : cols;
+
+    const rowSel = document.getElementById("pivot-row-select");
+    const colSel = document.getElementById("pivot-col-select");
+    const valSel = document.getElementById("pivot-val-select");
+
+    if (rowSel && colSel && valSel) {
+        rowSel.innerHTML = cols.map(c => `<option value="${c}">${c}</option>`).join('');
+        colSel.innerHTML = cols.map((c, i) => `<option value="${c}" ${i === 1 ? 'selected' : ''}>${c}</option>`).join('');
+        valSel.innerHTML = numCols.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+
+    if (!currentPivotResult) {
+        executePivotTable();
+    }
+}
+
+function closePivotMatrixModal(e) {
+    if (e && e.target && e.target.id !== "pivot-matrix-modal-overlay" && !e.target.closest(".stats-drawer-close")) return;
+    const overlay = document.getElementById("pivot-matrix-modal-overlay");
+    if (overlay) {
+        overlay.classList.remove("visible");
+        overlay.classList.add("hidden");
+    }
+}
+
+async function executePivotTable() {
+    const rowEl = document.getElementById("pivot-row-select");
+    const colEl = document.getElementById("pivot-col-select");
+    const valEl = document.getElementById("pivot-val-select");
+    const aggEl = document.getElementById("pivot-agg-select");
+
+    const rowCol = rowEl ? rowEl.value : null;
+    const colCol = colEl ? colEl.value : null;
+    const valCol = valEl ? valEl.value : null;
+    const aggFunc = aggEl ? aggEl.value : 'sum';
+
+    const container = document.getElementById("pivot-matrix-results-container");
+    if (!rowCol || !colCol || !valCol) {
+        if (container) container.innerHTML = '<p class="empty-state-text">Please select Row, Column, and Value dimensions above.</p>';
+        return;
+    }
+
+    container.innerHTML = '<div style="padding: 40px; text-align: center;"><i class="fa-solid fa-circle-notch fa-spin text-primary" style="font-size: 1.8rem;"></i><p style="margin-top: 10px; color: #94a3b8;">Computing pivot matrix in-memory...</p></div>';
+
+    try {
+        const res = await fetch("/api/analytics/pivot_table", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                file: activeDataset,
+                row_column: rowCol,
+                col_column: colCol,
+                val_column: valCol,
+                agg_func: aggFunc
+            })
+        });
+        const json = await res.json();
+        if (!json.success) {
+            container.innerHTML = `<p class="text-danger" style="padding: 20px;">${json.error || 'Failed to compute pivot table'}</p>`;
+            return;
+        }
+
+        const data = json.data;
+        currentPivotResult = data;
+
+        const minV = data.min_val || 0;
+        const maxV = data.max_val || 1;
+        const range = maxV - minV || 1;
+
+        let tableHtml = `<table class="pivot-table-custom"><thead><tr><th>${rowCol} \\ ${colCol}</th>`;
+        data.columns.forEach(col => {
+            tableHtml += `<th>${col}</th>`;
+        });
+        tableHtml += `</tr></thead><tbody>`;
+
+        data.rows.forEach((row, rIdx) => {
+            const isTotalRow = row.toLowerCase() === 'grand total';
+            tableHtml += `<tr class="${isTotalRow ? 'total-row' : ''}"><td><strong>${row}</strong></td>`;
+            data.matrix[rIdx].forEach((val, cIdx) => {
+                const isTotalCol = data.columns[cIdx].toLowerCase() === 'grand total';
+                let style = "";
+                if (!isTotalRow && !isTotalCol && typeof val === 'number') {
+                    const norm = Math.max(0, Math.min(1, (val - minV) / range));
+                    const alpha = (0.05 + norm * 0.45).toFixed(2);
+                    style = `background: rgba(14, 165, 233, ${alpha});`;
+                }
+                const formatted = typeof val === 'number' ? val.toLocaleString(undefined, { maximumFractionDigits: 2 }) : val;
+                tableHtml += `<td class="${isTotalCol ? 'total-col' : ''}" style="${style}">${formatted}</td>`;
+            });
+            tableHtml += `</tr>`;
+        });
+
+        tableHtml += `</tbody></table>`;
+        container.innerHTML = tableHtml;
+    } catch (err) {
+        container.innerHTML = `<p class="text-danger" style="padding: 20px;">Failed to execute pivot table: ${err.message}</p>`;
+    }
+}
+
+function exportPivotToCsv() {
+    if (!currentPivotResult) {
+        showToast("Notice", "Generate a pivot table first", "info");
+        return;
+    }
+    const cols = currentPivotResult.columns;
+    let csv = `"${currentPivotResult.row_col} \\ ${currentPivotResult.col_col}",` + cols.map(c => `"${c}"`).join(',') + '\n';
+    currentPivotResult.rows.forEach((r, idx) => {
+        csv += `"${r}",` + currentPivotResult.matrix[idx].join(',') + '\n';
+    });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Pivot_${currentPivotResult.row_col}_${currentPivotResult.col_col}.csv`;
+    a.click();
+    showToast("Downloaded", "Pivot table exported to CSV", "success");
+}
+
+// ==========================================================
+// UPGRADE 5: CALCULATED COLUMN & FORMULA ENGINE
+// ==========================================================
+function openFormulaModal() {
+    if (!activeDataset) {
+        showToast("Dataset Required", "Please select or upload a dataset first.", "warning");
+        openQuickDatasetPicker('cleaner');
+        return;
+    }
+
+    const overlay = document.getElementById("formula-column-modal-overlay");
+    if (!overlay) return;
+    overlay.classList.remove("hidden");
+    overlay.classList.add("visible");
+
+    const chipsContainer = document.getElementById("formula-columns-chips");
+    if (chipsContainer && datasetMetadata && datasetMetadata.columns) {
+        chipsContainer.innerHTML = datasetMetadata.columns.map(c => `
+            <button type="button" class="calc-chip" onclick="insertFormulaToken('[${c}]')">[${c}]</button>
+        `).join('');
+    }
+}
+
+function closeFormulaModal(e) {
+    if (e && e.target && e.target.id !== "formula-column-modal-overlay" && !e.target.closest(".stats-drawer-close") && !e.target.closest(".btn-secondary")) return;
+    const overlay = document.getElementById("formula-column-modal-overlay");
+    if (overlay) {
+        overlay.classList.remove("visible");
+        overlay.classList.add("hidden");
+    }
+}
+
+function insertFormulaToken(token, suffix = "") {
+    const txt = document.getElementById("formula-expression-input");
+    if (!txt) return;
+    const start = txt.selectionStart;
+    const end = txt.selectionEnd;
+    const val = txt.value;
+    txt.value = val.substring(0, start) + token + val.substring(end) + suffix;
+    txt.focus();
+    txt.selectionStart = txt.selectionEnd = start + token.length;
+}
+
+async function executeApplyCalculatedColumn() {
+    const colName = document.getElementById("formula-new-col-name").value.trim();
+    const formula = document.getElementById("formula-expression-input").value.trim();
+
+    if (!colName) {
+        showToast("Validation Error", "Please enter a name for the new column.", "warning");
+        return;
+    }
+    if (!formula) {
+        showToast("Validation Error", "Please provide a formula expression.", "warning");
+        return;
+    }
+
+    showToast("Calculating", `Applying formula for '${colName}'...`, "info");
+
+    try {
+        const res = await fetch("/api/cleaner/calculated_column", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                file: activeDataset,
+                new_column_name: colName,
+                formula: formula
+            })
+        });
+        const data = await res.json();
+        if (!data.success) {
+            showToast("Formula Error", data.error || "Failed to calculate column", "danger");
+            return;
+        }
+
+        datasetMetadata = data.data;
+        updateAppStateDataset();
+        const overlay = document.getElementById("formula-column-modal-overlay");
+        if (overlay) {
+            overlay.classList.remove("visible");
+            overlay.classList.add("hidden");
+        }
+        showToast("Success", `Created calculated column '${colName}' successfully!`, "success");
+    } catch (err) {
+        showToast("Error", err.message, "danger");
+    }
+}
+
+// ==========================================================
+// UPGRADE 6: INTERACTIVE SLICERS & CROSS-FILTERS
+// ==========================================================
+let activeSlicerFilters = {};
+
+function toggleDataSlicers() {
+    const c1 = document.getElementById("cleaner-slicer-container");
+    const c2 = document.getElementById("analytics-slicer-container");
+    const isHidden = c1 && c1.classList.contains("hidden");
+    
+    if (c1) c1.classList.toggle("hidden", !isHidden);
+    if (c2) c2.classList.toggle("hidden", !isHidden);
+
+    if (isHidden) {
+        initDataSlicers();
+    }
+}
+
+function initDataSlicers() {
+    if (!datasetMetadata || !datasetMetadata.columns) return;
+    const p1 = document.getElementById("cleaner-slicer-pills-list");
+    const p2 = document.getElementById("analytics-slicer-pills-list");
+
+    const sampleRows = datasetMetadata.sample_rows || [];
+    if (!sampleRows.length) return;
+
+    const cols = datasetMetadata.columns.slice(0, 4);
+    
+    const html = cols.map(c => {
+        const uniqueVals = Array.from(new Set(sampleRows.map(r => r[c]).filter(v => v !== null && v !== undefined))).slice(0, 8);
+        return `
+            <div class="slicer-pill-item">
+                <i class="fa-solid fa-filter text-primary" style="font-size: 0.72rem;"></i>
+                <span>${c}:</span>
+                <select onchange="applySlicerFilter('${c}', this.value)">
+                    <option value="">All</option>
+                    ${uniqueVals.map(uv => `<option value="${uv}">${uv}</option>`).join('')}
+                </select>
+            </div>
+        `;
+    }).join('');
+
+    if (p1) p1.innerHTML = html;
+    if (p2) p2.innerHTML = html;
+}
+
+function applySlicerFilter(column, value) {
+    if (!value) {
+        delete activeSlicerFilters[column];
+    } else {
+        activeSlicerFilters[column] = value;
+    }
+
+    const filterCount = Object.keys(activeSlicerFilters).length;
+    const b1 = document.getElementById("cleaner-slicer-status-badge");
+    const b2 = document.getElementById("analytics-slicer-status-badge");
+    const text = filterCount === 0 ? "Showing 100% rows" : `Active Filters: ${filterCount}`;
+
+    if (b1) b1.textContent = text;
+    if (b2) b2.textContent = text;
+
+    if (typeof handleTableSearch === 'function') {
+        const query = Object.values(activeSlicerFilters).join(" ");
+        handleTableSearch(query);
+    }
+}
+
+function resetAllSlicers() {
+    activeSlicerFilters = {};
+    initDataSlicers();
+    const b1 = document.getElementById("cleaner-slicer-status-badge");
+    const b2 = document.getElementById("analytics-slicer-status-badge");
+    if (b1) b1.textContent = "Showing 100% rows";
+    if (b2) b2.textContent = "Showing 100% rows";
+    if (typeof clearTableSearch === 'function') {
+        clearTableSearch();
+    }
+    showToast("Slicers Reset", "All cross-filters cleared", "info");
+}
+
+// Global window mappings
+window.toggleAppFullscreen = toggleAppFullscreen;
+window.captureWorkspaceSnapshot = captureWorkspaceSnapshot;
+window.openQuickDatasetPicker = openQuickDatasetPicker;
+window.closeQuickDatasetPicker = closeQuickDatasetPicker;
+window.selectAndClosePicker = selectAndClosePicker;
+window.loadSampleDatasetAndSelect = loadSampleDatasetAndSelect;
+window.openAutoStoryModal = openAutoStoryModal;
+window.closeAutoStoryModal = closeAutoStoryModal;
+window.copyAutoStoryToClipboard = copyAutoStoryToClipboard;
+window.printAutoStory = printAutoStory;
+window.openPivotMatrixModal = openPivotMatrixModal;
+window.closePivotMatrixModal = closePivotMatrixModal;
+window.executePivotTable = executePivotTable;
+window.exportPivotToCsv = exportPivotToCsv;
+window.openFormulaModal = openFormulaModal;
+window.closeFormulaModal = closeFormulaModal;
+window.insertFormulaToken = insertFormulaToken;
+window.executeApplyCalculatedColumn = executeApplyCalculatedColumn;
+window.toggleDataSlicers = toggleDataSlicers;
+window.initDataSlicers = initDataSlicers;
+window.applySlicerFilter = applySlicerFilter;
+window.resetAllSlicers = resetAllSlicers;
+

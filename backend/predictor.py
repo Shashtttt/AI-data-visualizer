@@ -176,39 +176,72 @@ def preprocess(df, target_col, feature_cols, problem_type):
     return X_train, X_test, y_train, y_test, preprocessor_meta, feature_names
 
 
+def is_low_memory_mode():
+    """Returns True when running in LOW_MEMORY_MODE or detected free-tier cloud hosts."""
+    flag = os.environ.get("LOW_MEMORY_MODE", "").strip().lower()
+    if flag in ("1", "true", "yes"):
+        return True
+    if flag in ("0", "false", "no"):
+        return False
+    cloud_markers = ("RENDER", "RAILWAY_ENVIRONMENT", "FLY_APP_NAME", "PYTHONANYWHERE_DOMAIN", "DYNO")
+    return any(bool(os.environ.get(k)) for k in cloud_markers)
+
+
 # ---- MODEL TRAINING ----
 
 def train_models(X_train, y_train, problem_type):
     from sklearn.linear_model import LinearRegression, LogisticRegression
     from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
+    from sklearn.neighbors import KNeighborsRegressor, KNeighborsClassifier
     from sklearn.model_selection import cross_val_score
-    import xgboost as xgb
+
+    low_mem = is_low_memory_mode()
+    n_jobs = 1 if low_mem else -1
+    rf_trees = 35 if low_mem else 100
+    cv_folds = 3 if low_mem or len(X_train) < 30 else 5
 
     models = {}
 
     if problem_type == "regression":
         candidates = {
             "Linear Regression": LinearRegression(),
-            "Random Forest": RandomForestRegressor(n_estimators=100, random_state=42, n_jobs=-1),
-            "XGBoost": xgb.XGBRegressor(n_estimators=100, random_state=42, verbosity=0, n_jobs=-1),
+            "Random Forest": RandomForestRegressor(
+                n_estimators=rf_trees, max_depth=(10 if low_mem else None), random_state=42, n_jobs=n_jobs
+            ),
+            "KNN": KNeighborsRegressor(n_neighbors=min(5, max(1, len(X_train) // 3)), n_jobs=n_jobs),
         }
+        if not low_mem:
+            try:
+                import xgboost as xgb
+                candidates["XGBoost"] = xgb.XGBRegressor(
+                    n_estimators=100, random_state=42, verbosity=0, n_jobs=-1
+                )
+            except ImportError:
+                pass
         scoring = "r2"
     else:
-        n_classes = len(np.unique(y_train))
         candidates = {
-            "Logistic Regression": LogisticRegression(max_iter=500, random_state=42, n_jobs=-1),
-            "Random Forest": RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1),
-            "XGBoost": xgb.XGBClassifier(
-                n_estimators=100, random_state=42, verbosity=0, n_jobs=-1,
-                use_label_encoder=False, eval_metric="logloss",
+            "Logistic Regression": LogisticRegression(max_iter=500, random_state=42, n_jobs=n_jobs),
+            "Random Forest": RandomForestClassifier(
+                n_estimators=rf_trees, max_depth=(10 if low_mem else None), random_state=42, n_jobs=n_jobs
             ),
+            "KNN": KNeighborsClassifier(n_neighbors=min(5, max(1, len(X_train) // 3)), n_jobs=n_jobs),
         }
+        if not low_mem:
+            try:
+                import xgboost as xgb
+                candidates["XGBoost"] = xgb.XGBClassifier(
+                    n_estimators=100, random_state=42, verbosity=0, n_jobs=-1,
+                    use_label_encoder=False, eval_metric="logloss",
+                )
+            except ImportError:
+                pass
         scoring = "f1_weighted"
 
     for name, model in candidates.items():
         try:
             model.fit(X_train, y_train)
-            cv_scores = cross_val_score(model, X_train, y_train, cv=5, scoring=scoring)
+            cv_scores = cross_val_score(model, X_train, y_train, cv=cv_folds, scoring=scoring)
             models[name] = {
                 "model": model,
                 "cv_mean": float(np.mean(cv_scores)),
@@ -278,11 +311,6 @@ def get_best_model(eval_results, problem_type):
 # ---- FEATURE IMPORTANCE + SHAP ----
 
 def get_feature_importance(model, X_train, feature_names, problem_type):
-    import shap
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
     importance_dict = {}
     shap_plot_b64 = None
 
@@ -301,8 +329,20 @@ def get_feature_importance(model, X_train, feature_names, problem_type):
 
     sorted_imp = sorted(importance_dict.items(), key=lambda x: x[1], reverse=True)[:15]
 
+    if is_low_memory_mode():
+        return {
+            "builtin_importance": sorted_imp,
+            "shap_importance": None,
+            "shap_plot_base64": None,
+        }
+
     shap_values_list = None
     try:
+        import shap
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
         sample_size = min(200, X_train.shape[0])
         X_sample = X_train[:sample_size]
 
@@ -613,7 +653,13 @@ def run_full_pipeline(filepath, target_col, feature_cols, industry_override=None
     best_name = get_best_model(eval_results, problem_type)
 
     best_model = models_dict[best_name]["model"]
-    fi = get_feature_importance(best_model, X_train, feature_names, problem_type)
+    imp_model = best_model
+    if not hasattr(imp_model, "feature_importances_") and not hasattr(imp_model, "coef_"):
+        for fallback_name in ("XGBoost", "Random Forest", "Linear Regression", "Logistic Regression"):
+            if fallback_name in models_dict:
+                imp_model = models_dict[fallback_name]["model"]
+                break
+    fi = get_feature_importance(imp_model, X_train, feature_names, problem_type)
 
     preds = {
         "predictions": eval_results[best_name].get("y_pred", []),
@@ -740,4 +786,5 @@ def analyze_dataset(filepath, target_col=None):
         "problem_type_guess": problem_type_guess,
         "target_suggestions": target_suggestions[:10],
         "numeric_stats": desc,
-    }
+    }
+

@@ -14,8 +14,8 @@
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- Custom Style -->
-    <link rel="stylesheet" href="/static/css/style.css?v=2.1.6">
-    <link rel="stylesheet" href="/static/css/predict.css?v=1.0">
+    <link rel="stylesheet" href="/static/css/style.css?v=3.0.1">
+    <link rel="stylesheet" href="/static/css/predict.css?v=2.0.0">
 </head>
 <body>
     <!-- Ambient Dynamic Glow Background Spheres -->
@@ -336,6 +336,12 @@
                 </div>
 
                 <div class="topbar-right">
+                    <!-- Live Dataset & Health Status Pill -->
+                    <div class="topbar-status-pill" id="topbar-status-pill" onclick="openQuickDatasetPicker()" title="Active Dataset: Click to Switch or Inspect">
+                        <span class="status-indicator-dot pulse"></span>
+                        <span id="topbar-dataset-status-text">No Dataset Selected</span>
+                    </div>
+
                     <!-- Quick Dataset Switcher -->
                     <div class="dataset-switcher-wrapper" id="dataset-switcher-wrapper">
                         <button type="button" class="dataset-switcher-btn" onclick="toggleDatasetSwitcherMenu(event)" title="Switch Dataset">
@@ -365,6 +371,16 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- Fullscreen Toggle Button -->
+                    <button type="button" class="btn-topbar-action" onclick="toggleAppFullscreen()" title="Toggle Fullscreen Mode">
+                        <i class="fa-solid fa-expand" id="topbar-fullscreen-icon"></i>
+                    </button>
+
+                    <!-- Snapshot Capture Button -->
+                    <button type="button" class="btn-topbar-action" onclick="captureWorkspaceSnapshot()" title="Capture High-Res View Snapshot">
+                        <i class="fa-solid fa-camera"></i>
+                    </button>
 
                     <!-- Theme Toggle -->
                     <button type="button" class="btn-quick-theme-toggle" onclick="toggleQuickDarkLight()" title="Toggle Dark/Light Theme">
@@ -913,10 +929,31 @@
                         <p class="subtitle" id="cleaner-dataset-subtitle">Inspect schema types, handle null values, remove duplicates, or create calculated measures</p>
                     </div>
                     <div class="panel-actions">
+                        <button class="btn btn-primary btn-glow" onclick="openFormulaModal()">
+                            <i class="fa-solid fa-calculator"></i> Calculated Column
+                        </button>
+                        <button class="btn btn-secondary" onclick="toggleDataSlicers()">
+                            <i class="fa-solid fa-sliders"></i> Slicers & Filter
+                        </button>
                         <button class="btn btn-secondary" onclick="exportCleanDataset()">
                             <i class="fa-solid fa-download"></i> Export Clean CSV
                         </button>
                     </div>
+                </div>
+
+                <!-- Interactive Data Slicer Bar (Cleaner & Analytics) -->
+                <div class="slicer-container hidden" id="cleaner-slicer-container">
+                    <div class="slicer-header">
+                        <div class="slicer-title">
+                            <i class="fa-solid fa-sliders text-primary"></i> 
+                            <strong>Interactive Column Slicers & Cross-Filters</strong> 
+                            <span class="slicer-count-badge" id="cleaner-slicer-status-badge">Showing 100% rows</span>
+                        </div>
+                        <button type="button" class="btn-sm-text" onclick="resetAllSlicers()">
+                            <i class="fa-solid fa-rotate-left"></i> Reset Slicers
+                        </button>
+                    </div>
+                    <div class="slicer-pills-row" id="cleaner-slicer-pills-list"></div>
                 </div>
 
                 <div class="cleaner-layout">
@@ -1159,6 +1196,32 @@
                         <h1>Smart Analytics & Data Intelligence</h1>
                         <p class="subtitle">Advanced statistical engines: Outlier Scanning, Correlation Matrices, Linear Forecasting & Multi-Dataset Joins</p>
                     </div>
+                    <div class="panel-actions">
+                        <button class="btn btn-primary btn-glow" onclick="openAutoStoryModal()">
+                            <i class="fa-solid fa-sparkles"></i> AI Executive Story
+                        </button>
+                        <button class="btn btn-secondary" onclick="openPivotMatrixModal()">
+                            <i class="fa-solid fa-table-cells-large"></i> Pivot Matrix
+                        </button>
+                        <button class="btn btn-secondary" onclick="toggleDataSlicers()">
+                            <i class="fa-solid fa-sliders"></i> Slicers & Filters
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Interactive Data Slicer Bar (Analytics) -->
+                <div class="slicer-container hidden" id="analytics-slicer-container">
+                    <div class="slicer-header">
+                        <div class="slicer-title">
+                            <i class="fa-solid fa-sliders text-primary"></i> 
+                            <strong>Interactive Column Slicers & Cross-Filters</strong> 
+                            <span class="slicer-count-badge" id="analytics-slicer-status-badge">Showing 100% rows</span>
+                        </div>
+                        <button type="button" class="btn-sm-text" onclick="resetAllSlicers()">
+                            <i class="fa-solid fa-rotate-left"></i> Reset Slicers
+                        </button>
+                    </div>
+                    <div class="slicer-pills-row" id="analytics-slicer-pills-list"></div>
                 </div>
 
                 <div class="analytics-layout">
@@ -2236,9 +2299,218 @@
         </div>
     </div>
 
+    <!-- ================= MODAL: AI EXECUTIVE STORY & AUTO-EDA ================= -->
+    <div class="confirm-dialog-overlay hidden" id="auto-story-modal-overlay" onclick="closeAutoStoryModal(event)">
+        <div class="confirm-dialog auto-story-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header-row">
+                <div class="modal-title-with-badge">
+                    <span class="pulse-dot"></span>
+                    <h3 class="modal-title"><i class="fa-solid fa-sparkles text-primary"></i> Executive Intelligence Briefing & Story</h3>
+                </div>
+                <div class="modal-header-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="copyAutoStoryToClipboard()" title="Copy Markdown to Clipboard">
+                        <i class="fa-solid fa-copy"></i> Copy Briefing
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="printAutoStory()" title="Print / Save PDF">
+                        <i class="fa-solid fa-print"></i> Print Report
+                    </button>
+                    <button type="button" class="stats-drawer-close" onclick="closeAutoStoryModal()"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+            <div id="auto-story-content" class="auto-story-body scrollable">
+                <div class="story-loading-state">
+                    <i class="fa-solid fa-circle-notch fa-spin text-primary"></i>
+                    <p>Generating executive narrative, computing distribution metrics, and finding core driver correlations...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: INTERACTIVE PIVOT TABLE MATRIX ================= -->
+    <div class="confirm-dialog-overlay hidden" id="pivot-matrix-modal-overlay" onclick="closePivotMatrixModal(event)">
+        <div class="confirm-dialog pivot-matrix-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header-row">
+                <div>
+                    <h3 class="modal-title"><i class="fa-solid fa-table-cells-large text-secondary"></i> Interactive Pivot Table Matrix</h3>
+                    <p class="modal-subtitle">Cross-tabulate categories, segment metrics, and view gradient heatmaps across dimensions.</p>
+                </div>
+                <div class="modal-header-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="exportPivotToCsv()" title="Export Matrix as CSV">
+                        <i class="fa-solid fa-download"></i> Export CSV
+                    </button>
+                    <button type="button" class="stats-drawer-close" onclick="closePivotMatrixModal()"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            </div>
+            
+            <div class="pivot-controls-bar">
+                <div class="pivot-control-group">
+                    <label for="pivot-row-select"><i class="fa-solid fa-arrows-up-down"></i> Rows (Dimension)</label>
+                    <select id="pivot-row-select" class="form-control form-control-sm"></select>
+                </div>
+                <div class="pivot-control-group">
+                    <label for="pivot-col-select"><i class="fa-solid fa-arrows-left-right"></i> Columns (Dimension)</label>
+                    <select id="pivot-col-select" class="form-control form-control-sm"></select>
+                </div>
+                <div class="pivot-control-group">
+                    <label for="pivot-val-select"><i class="fa-solid fa-hashtag"></i> Value (Metric)</label>
+                    <select id="pivot-val-select" class="form-control form-control-sm"></select>
+                </div>
+                <div class="pivot-control-group">
+                    <label for="pivot-agg-select"><i class="fa-solid fa-calculator"></i> Aggregation</label>
+                    <select id="pivot-agg-select" class="form-control form-control-sm">
+                        <option value="sum" selected>Sum</option>
+                        <option value="mean">Average (Mean)</option>
+                        <option value="count">Count</option>
+                        <option value="min">Minimum</option>
+                        <option value="max">Maximum</option>
+                        <option value="median">Median</option>
+                    </select>
+                </div>
+                <div class="pivot-control-btn-box">
+                    <button type="button" class="btn btn-primary btn-sm btn-glow" onclick="executePivotTable()">
+                        <i class="fa-solid fa-bolt"></i> Generate Matrix
+                    </button>
+                </div>
+            </div>
+
+            <div class="pivot-results-wrapper scrollable" id="pivot-matrix-results-container">
+                <p class="empty-state-text">Select dimensions and click "Generate Matrix" to build the pivot table.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: CALCULATED COLUMN & FORMULA BUILDER ================= -->
+    <div class="confirm-dialog-overlay hidden" id="formula-column-modal-overlay" onclick="closeFormulaModal(event)">
+        <div class="confirm-dialog formula-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header-row">
+                <div>
+                    <h3 class="modal-title"><i class="fa-solid fa-calculator text-primary"></i> Calculated Column & Formula Engine</h3>
+                    <p class="modal-subtitle">Create new computed metrics or transformed dimensions using expressions.</p>
+                </div>
+                <button type="button" class="stats-drawer-close" onclick="closeFormulaModal()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="formula-form-body">
+                <div class="form-group">
+                    <label for="formula-new-col-name"><strong>New Column Name</strong></label>
+                    <input type="text" id="formula-new-col-name" class="form-control" placeholder="e.g. Profit_Margin, Net_Sales, Full_Name">
+                </div>
+
+                <div class="form-group">
+                    <div class="formula-label-row">
+                        <label for="formula-expression-input"><strong>Formula Expression</strong></label>
+                        <span class="formula-syntax-hint">Click columns or functions below to insert</span>
+                    </div>
+                    <textarea id="formula-expression-input" class="form-control formula-textarea" rows="3" placeholder="e.g. ([Revenue] - [Tax]) / [Revenue] * 100"></textarea>
+                </div>
+
+                <div class="formula-helpers-section">
+                    <div class="helper-category">
+                        <span class="helper-title">Available Columns:</span>
+                        <div class="helper-chips-container scrollable-x" id="formula-columns-chips">
+                            <!-- Populated dynamically via JS -->
+                        </div>
+                    </div>
+                    <div class="helper-category margin-top-xs">
+                        <span class="helper-title">Operators & Functions:</span>
+                        <div class="helper-chips-container">
+                            <button type="button" class="calc-chip" onclick="insertFormulaToken(' + ')">+</button>
+                            <button type="button" class="calc-chip" onclick="insertFormulaToken(' - ')">-</button>
+                            <button type="button" class="calc-chip" onclick="insertFormulaToken(' * ')">×</button>
+                            <button type="button" class="calc-chip" onclick="insertFormulaToken(' / ')">÷</button>
+                            <button type="button" class="calc-chip" onclick="insertFormulaToken('ROUND(', ')')">ROUND(col, decimals)</button>
+                            <button type="button" class="calc-chip" onclick="insertFormulaToken('CONCAT(', ')')">CONCAT(col1, ' ', col2)</button>
+                            <button type="button" class="calc-chip" onclick="insertFormulaToken('IF(', ')')">IF(cond, true_val, false_val)</button>
+                            <button type="button" class="calc-chip" onclick="insertFormulaToken('UPPER(', ')')">UPPER(col)</button>
+                            <button type="button" class="calc-chip" onclick="insertFormulaToken('LOWER(', ')')">LOWER(col)</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="formula-examples-box">
+                    <span class="ex-title"><i class="fa-solid fa-lightbulb text-warning"></i> Examples:</span>
+                    <code>[Revenue] - [Tax]</code> • <code>([Profit] / [Revenue]) * 100</code> • <code>CONCAT([First_Name], ' ', [Last_Name])</code> • <code>IF([Score] >= 70, 'Pass', 'Fail')</code>
+                </div>
+
+                <div class="confirm-dialog-actions margin-top">
+                    <button type="button" class="btn btn-secondary" onclick="closeFormulaModal()">Cancel</button>
+                    <button type="button" class="btn btn-primary btn-glow" onclick="executeApplyCalculatedColumn()">
+                        <i class="fa-solid fa-check"></i> Apply Calculated Column
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL: QUICK DATASET PICKER & LAUNCHER ================= -->
+    <div class="confirm-dialog-overlay hidden" id="quick-dataset-picker-overlay" onclick="closeQuickDatasetPicker(event)">
+        <div class="confirm-dialog dataset-picker-modal-card" onclick="event.stopPropagation()">
+            <div class="modal-header-row">
+                <div>
+                    <h3 class="modal-title"><i class="fa-solid fa-database text-primary"></i> Select or Load a Dataset</h3>
+                    <p class="modal-subtitle">Pick an active dataset to start cleaning, analyzing, and visualizing.</p>
+                </div>
+                <button type="button" class="stats-drawer-close" onclick="closeQuickDatasetPicker()"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="picker-sections-grid">
+                <!-- Section 1: Uploaded Datasets -->
+                <div class="picker-column">
+                    <div class="picker-col-header">
+                        <i class="fa-solid fa-folder-open text-primary"></i> 
+                        <h4>Your Uploaded Datasets</h4>
+                    </div>
+                    <div class="picker-cards-list scrollable" id="picker-uploaded-list">
+                        <p class="empty-state-text">Loading datasets...</p>
+                    </div>
+                </div>
+
+                <!-- Section 2: Quick Sample Datasets -->
+                <div class="picker-column">
+                    <div class="picker-col-header">
+                        <i class="fa-solid fa-bolt text-warning"></i> 
+                        <h4>Pre-Loaded Benchmark Datasets</h4>
+                    </div>
+                    <div class="picker-cards-list">
+                        <div class="picker-sample-card" onclick="loadSampleDatasetAndSelect('sales_data.csv')">
+                            <div class="sample-icon-box sample-blue"><i class="fa-solid fa-chart-line"></i></div>
+                            <div class="sample-info-box">
+                                <span class="sample-title">Sales Performance Data</span>
+                                <span class="sample-meta">CSV • 200 rows • Revenue, Profit, Region, Category</span>
+                            </div>
+                            <i class="fa-solid fa-arrow-right sample-arrow"></i>
+                        </div>
+                        <div class="picker-sample-card" onclick="loadSampleDatasetAndSelect('student_scores.xlsx')">
+                            <div class="sample-icon-box sample-green"><i class="fa-solid fa-graduation-cap"></i></div>
+                            <div class="sample-info-box">
+                                <span class="sample-title">Student Scores & Attendance</span>
+                                <span class="sample-meta">Excel • 100 rows • GPA, Exam Scores, Attendance</span>
+                            </div>
+                            <i class="fa-solid fa-arrow-right sample-arrow"></i>
+                        </div>
+                        <div class="picker-sample-card" onclick="loadSampleDatasetAndSelect('car sales.csv')">
+                            <div class="sample-icon-box sample-purple"><i class="fa-solid fa-car"></i></div>
+                            <div class="sample-info-box">
+                                <span class="sample-title">Automotive Sales & Inventory</span>
+                                <span class="sample-meta">CSV • 600 rows • Prices, Engine Size, Fuel, Resale</span>
+                            </div>
+                            <i class="fa-solid fa-arrow-right sample-arrow"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="picker-footer-actions">
+                <button type="button" class="btn btn-secondary" onclick="switchTab('datasets'); closeQuickDatasetPicker();">
+                    <i class="fa-solid fa-upload"></i> Upload New Dataset File
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Script imports -->
     <script src="/static/js/charts.js?v=2.2.1"></script>
-    <script src="/static/js/app.js?v=2.2.1"></script>
+    <script src="/static/js/app.js?v=3.0.0"></script>
     <script src="/static/js/predict.js?v=2.0.0"></script>
 </body>
 </html>

@@ -1,118 +1,131 @@
-# Data Analyzer & Predictive BI Platform (AetherBI)
+# AetherBI — Browser-Native BI Studio & Chrome Extension
 
-> A modern, browser-native Business Intelligence, Data Cleaning, and AutoML Platform with an interactive glassmorphic UI.
-
----
-
-## 🌟 Key Features
-
-- **⚡ Fast In-Memory Processing:** Ingest and profile datasets (`.csv`, `.xlsx`, `.xls`, `.json`, `.tsv`, `.parquet`) in milliseconds with automatic schema inference and missing value detection.
-- **🧹 Interactive Data Cleaner:** Visual transformation pipeline supporting missing value imputation (Mean/Median/Mode/Forward/Backward fill), outlier handling (IQR, Z-score), deduplication, categorical encoding, scaling, and full Undo/Redo version history.
-- **📊 Smart Analytics Suite:** Automated statistical summaries, Pearson/Spearman correlation heatmaps, anomaly detection, and time-series forecasting.
-- **📈 18+ Interactive Chart Archetypes:** Powered by Chart.js (Bar, Stacked Bar, Line, Area, Scatter, Bubble, Pie, Doughnut, Polar Area, Radar, Boxplot, Violin, Treemap, Waterfall, Funnel, Gauge).
-- **📋 Executive Dashboard Report Builder:** Dynamic multi-tile KPI grid, AI-powered narrative summary generator, drag-and-drop tile arrangement, and direct export to PDF, PNG, and shareable web links.
-- **🤖 7-Step Guided Predictive AI (AutoML) Wizard:**
-  1. *Problem Formulation:* Classification vs. Regression task definition.
-  2. *Auto-Profiling & Industry Detection:* Automated domain classification (Finance, Healthcare, Retail, Education, HR).
-  3. *AutoML Multi-Model Training:* Benchmark Random Forest, Logistic/Linear Regression, Gradient Boosting, and XGBoost with automated leaderboards.
-  4. *Explainable AI (XAI):* Feature importance rankings and SHAP interpretability charts.
-  5. *Interactive What-If Scenario Simulator:* Real-time parameter sliders with instant prediction updates.
-  6. *Prescriptive Business Recommendations:* Rule-driven and AI action plans.
-  7. *Executive ML Dossier Export:* Standalone PDF/HTML report generation.
-- **🎨 Glassmorphic Multi-Theme UI:** 8 dynamic runtime themes (*Cosmic Neon, OLED Pure Black, Cyber Slate, Dracula Amethyst, Midnight Ocean, Ember Sunset, Aurora Green, Clean Light Mode*) with smooth ambient glow animations.
+> **A complete Business Intelligence, Data Cleaning, Charting, and BYO-API-Key Predictive Analytics platform — available both as a standalone Manifest V3 Chrome Extension and a Flask Web Application.**
 
 ---
 
-## 🏗️ Architecture & Technology Stack
+## 💡 How AetherBI Works (At a Glance)
 
-- **Backend:** Python 3.10+, Flask, Pandas, NumPy, Scikit-learn, XGBoost, SHAP, SciPy, ReportLab.
-- **Frontend:** Vanilla HTML5, Modern CSS3 (Glassmorphism, CSS Custom Properties, Grid/Flexbox), ES6+ JavaScript, Chart.js.
-- **Storage & Auth:** Local SQLite database, optional Firebase Auth & Cloud Storage integration.
+AetherBI offers **two ways to work** with your data:
 
----
+1. **🧩 Standalone Chrome Extension (`extension/`) — Zero Backend or ML Libraries Required**
+   - Runs 100% inside Google Chrome (Side Panel + Full-Tab BI Studio) with **no local Python or ML libraries needed**.
+   - **Universal Table Scraper**: Automatically detects tables from ChatGPT (markdown, canvas, side panels), Excel web previews, ARIA grids, Shadow DOM, iframes, and standard HTML tables — plus 1-click clipboard paste (`Ctrl+V`) and CSV/TSV/JSON drag-and-drop.
+   - **In-Browser Analytics & 3 Pure-JS ML Algorithms**: Client-side data cleaning (Undo/Redo, imputation, outlier removal, formula columns), Pearson correlation heatmaps, pivot tables, Z-score anomaly detection, OLS linear forecasts, 9 Chart.js archetypes, plus **Multiple Linear Regression**, **K-Nearest Neighbors (KNN)**, and **K-Means Clustering** (`client_ml.js`) running natively in JavaScript.
+   - **Bring Your Own API Key (BYO-AI)**: Plug in your **Google Gemini** or **OpenAI** API key to explain ML predictions, run conversational ETL cleaning, generate executive dashboard briefings, and answer natural-language Q&A.
 
-## 🚀 Quick Start Guide
-
-### 1. Prerequisites
-- Python 3.10 or higher
-- Git installed on your system
-
-### 2. Clone the Repository
-```bash
-git clone https://github.com/<your-username>/data-analyzer-bi-platform.git
-cd data-analyzer-bi-platform
-```
-
-### 3. Create & Activate Virtual Environment
-```bash
-# Windows
-python -m venv .venv
-.venv\Scripts\activate
-
-# macOS / Linux
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-### 4. Install Dependencies
-```bash
-pip install -r requirements.txt
-```
-
-### 5. Setup Environment Variables
-Copy `.env.example` to `.env`:
-```bash
-cp .env.example .env
-```
-*(Optional)* Add your Firebase credentials or leave default for local SQLite operation.
-
-### 6. Run the Application
-```bash
-python backend/app.py
-```
-Open your browser and navigate to: **`http://127.0.0.1:5000`**
-
-*(On Windows, you can also simply double-click `run.bat` to launch automatically).*
+2. **🌐 Flask Web Application (`backend/`, `templates/`, `static/`)**
+   - Full-stack browser dashboard with local SQLite authentication, optional Firebase Auth/Cloud Storage, shared read-only report links, and a REST API (`http://127.0.0.1:5000`) that the Chrome Extension can optionally sync datasets to.
 
 ---
 
-## 📂 Project Structure
+## 📂 Clean Project Structure
 
+```text
+├── extension/                       # Standalone Manifest V3 Chrome Extension
+│   ├── manifest.json                # Extension permissions, sidePanel & content_scripts
+│   ├── popup/                       # Toolbar popup UI (table count, paste, quick launch)
+│   ├── sidepanel/                   # Full 7-tab BI Studio (Side Panel & Full-Tab mode)
+│   ├── scripts/
+│   │   ├── background.js            # Service worker, badge counter & context menus
+│   │   ├── content.js               # Universal table, Markdown, Shadow DOM & grid scraper
+│   │   ├── client_cleaner.js        # Client-side ETL, Undo/Redo & safe formula parser
+│   │   ├── client_analytics.js      # Stats, Pearson matrix, pivot, forecast & Chart.js
+│   │   ├── client_ml.js             # Pure-JS ML: Linear Regression, KNN & K-Means
+│   │   └── ai_engine.js             # BYO-API-Key LLM client (Gemini / OpenAI)
+│   ├── lib/chart.umd.min.js         # Bundled offline Chart.js 4.4.1 (CSP compliant)
+│   └── icons/                       # Extension PNG icons (16, 32, 48, 128px)
+│
+├── backend/                         # Flask REST API & Server-Side Services
+│   ├── app.py                       # Main Flask server, CORS & API routes
+│   ├── cleaner.py                   # Pandas/NumPy data profiling & cleaning pipeline
+│   ├── agent_advisor.py             # Domain classification & Q&A logic
+│   ├── db.py                        # Local SQLite user & metadata store
+│   ├── firebase_config.py           # Firebase Admin SDK initialization
+│   ├── firebase_storage_helper.py   # Cloud Storage & Firestore helpers
+│   ├── share_manager.py             # Tokenized public dashboard link manager
+│   ├── report_generator.py          # PDF & HTML report exporter
+│   └── predictor.py                 # Optional legacy scikit-learn/XGBoost module
+│
+├── templates/                       # Web App Jinja2 HTML Templates
+│   ├── index.html                   # Main single-page dashboard UI
+│   └── share.html                   # Public read-only shared dashboard view
+│
+├── static/                          # Web App Frontend Assets
+│   ├── css/                         # Glassmorphic themes & wizard styles
+│   └── js/                          # Web SPA controller, Chart.js & wizard scripts
+│
+├── datasets/                        # Sample & uploaded CSV/Excel datasets (git-ignored)
+├── scripts/                         # Utility, Packaging & Build Scripts
+│   ├── generate_datasets.py         # Generates sample CSV/XLSX datasets
+│   ├── package_extension.bat        # Builds dist/aetherbi-chrome-extension-v1.0.0.zip
+│   ├── show_db.py                   # Inspects local SQLite users.db schema/rows
+│   └── doc_generators/              # Python scripts that generated dissertation docs
+│
+├── tests/                           # Automated API & pipeline verification scripts
+├── deploy/                          # Cloud deployment configuration (PythonAnywhere WSGI)
+├── dist/                            # Built Chrome Web Store release ZIP packages
+├── docs/                            # Guides & dissertation documentation
+│   ├── CHROME_WEB_STORE_DEPLOYMENT_GUIDE.md
+│   └── dissertation/                # Project reports (.docx), slides (.pptx) & PDFs
+│
+├── Procfile                         # PaaS process declaration (Gunicorn)
+├── firebase.json                    # Firebase Firestore & Storage rules mapping
+├── requirements.txt                 # Python backend dependencies
+├── run.bat                          # Windows 1-click Flask launcher
+└── README.md                        # This documentation
 ```
-├── backend/
-│   ├── app.py                  # Flask REST API endpoints & route handling
-│   ├── cleaner.py              # In-memory Pandas transformation pipeline
-│   ├── predictor.py            # AutoML training, evaluation & SHAP explainability
-│   ├── report_generator.py     # PDF & HTML report rendering service
-│   ├── db.py                   # Local SQLite authentication & metadata store
-│   ├── firebase_config.py      # Optional Firebase client configuration
-│   ├── firebase_storage_helper.py # Cloud storage integration
-│   └── share_manager.py        # Tokenized public dashboard links
-├── templates/
-│   ├── index.html              # Main SPA interface template
-│   └── share.html              # Read-only public dashboard view
-├── static/
-│   ├── css/
-│   │   ├── style.css           # Core glassmorphic design system & themes
-│   │   └── predict.css         # 7-Step Predictive AI wizard styling
-│   └── js/
-│       ├── app.js              # SPA controller, API integration & state store
-│       ├── charts.js           # Chart.js archetype renderer & configurations
-│       └── predict.js          # Interactive AutoML wizard & simulation controller
-├── datasets/                   # Sample & active user datasets (git-ignored)
-├── requirements.txt            # Python dependencies
-├── run.bat                     # Windows 1-click startup script
-└── README.md                   # Project documentation
-```
+
+---
+
+## 🚀 Quick Start
+
+### Option A: Use the Chrome Extension (Recommended — No Server Required)
+
+1. Open Google Chrome and navigate to **`chrome://extensions/`**.
+2. Enable **Developer mode** (top-right toggle).
+3. Click **Load unpacked** and select the **`extension/`** folder in this repository.
+4. Pin **AetherBI** from Chrome's Extensions menu (`🧩`).
+5. Open the **Side Panel Workspace** (or click **Open Full-Tab BI Studio** for wide-screen dashboards):
+   - Go to **⚙️ Settings**, paste your **Google Gemini** (free at [aistudio.google.com](https://aistudio.google.com/app/apikey)) or **OpenAI** API key, and click **Save Key**.
+   - Browse any website (Wikipedia, ChatGPT, financial portals) and extract tables automatically, paste via `Ctrl+V`, or drop any `.csv` / `.tsv` / `.json` file.
+
+### Option B: Run the Flask Web Application
+
+1. **Create & activate a virtual environment** (or double-click `run.bat` on Windows):
+   ```bash
+   python -m venv .venv
+   # Windows:
+   .venv\Scripts\activate
+   # macOS / Linux:
+   source .venv/bin/activate
+   ```
+2. **Install dependencies**:
+   ```bash
+   pip install -r requirements.txt
+   ```
+3. **Configure environment (optional)**:
+   Copy `.env.example` to `.env`. Without Firebase credentials, the app works locally using SQLite (`users.db`) and `datasets/`.
+4. **Start the server**:
+   ```bash
+   python backend/app.py
+   ```
+   Visit **`http://127.0.0.1:5000`** in your browser.
+
+---
+
+## 📦 Packaging & Deployment
+
+- **Chrome Web Store**:
+  - Run `scripts\package_extension.bat` to build **`dist/aetherbi-chrome-extension-v1.0.0.zip`**.
+  - Follow the step-by-step submission checklist in [docs/CHROME_WEB_STORE_DEPLOYMENT_GUIDE.md](docs/CHROME_WEB_STORE_DEPLOYMENT_GUIDE.md).
+- **Cloud Hosting (Web Backend)**:
+  - **Render / Railway / Heroku**: Ready out-of-the-box via `Procfile`.
+  - **PythonAnywhere**: Pre-configured template in `deploy/wsgi_pythonanywhere.py`.
 
 ---
 
 ## 🔒 Security & Privacy
 
-- All sensitive keys (`.env`, `serviceAccountKey.json`), local databases (`users.db`), and user-uploaded datasets (`datasets/`) are explicitly excluded from version control via `.gitignore`.
-- Data cleaning and machine learning inference run entirely in-memory on the local server without transferring proprietary data to external servers by default.
-
----
-
-## 📄 License
-This project is developed as an academic dissertation project.
+- API keys entered in the Chrome Extension are stored exclusively in `chrome.storage.local` on your device and sent only over HTTPS directly to your chosen LLM provider (`generativelanguage.googleapis.com` or `api.openai.com`).
+- Local secrets (`.env`, `serviceAccountKey.json`), local databases (`users.db`), user datasets (`datasets/`), and build artifacts (`dist/`) are excluded from Git via `.gitignore`.

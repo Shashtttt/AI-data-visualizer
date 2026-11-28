@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AetherBI Web Scraper &amp; BI Studio</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="../scripts/ai_engine.js"></script>
+</head>
+<body>
+  <div class="popup-container">
+    <!-- Navy Header Bar -->
+    <header class="popup-header">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="AetherBI" class="brand-icon">
+        <div class="brand-text">
+          <h1>AetherBI</h1>
+          <span class="brand-subtitle">AI Web Scraper &amp; BI Studio</span>
+        </div>
+      </div>
+      <div id="server-status-badge" class="status-badge online">
+        <span class="status-dot"></span>
+        <span class="status-text">Live Preview</span>
+      </div>
+    </header>
+
+    <!-- Front Page Extracted DOM Table Preview Card -->
+    <section class="card scraper-card">
+      <div class="card-header">
+        <span class="card-title">🌐 Extracted DOM Table Preview</span>
+        <span id="page-table-count" class="badge-count">Scanning...</span>
+      </div>
+      <p id="page-table-summary" class="card-desc">Scanning active webpage for HTML tables &amp; grids...</p>
+
+      <!-- Live Rendered HTML Table Preview of Extracted DOM -->
+      <div id="popup-dom-preview-box" class="popup-table-wrap" style="display:none;">
+        <table id="popup-dom-table" class="popup-dom-table">
+          <thead id="popup-dom-thead"></thead>
+          <tbody id="popup-dom-tbody"></tbody>
+        </table>
+      </div>
+
+      <div class="button-row">
+        <button id="btn-inspect-table" class="btn btn-primary">🎯 Pick Table</button>
+        <button id="btn-popup-download-csv" class="btn btn-excel" style="display:none;">⬇ Export CSV</button>
+        <button id="btn-popup-paste" class="btn btn-secondary" title="Paste table copied from ChatGPT or Excel">📋 Paste</button>
+      </div>
+    </section>
+
+    <!-- Quick Launch Section -->
+    <section class="card action-card">
+      <button id="btn-open-sidepanel" class="btn-block btn-primary">
+        <span>📑</span> Open Side Panel Workspace
+      </button>
+      <button id="btn-open-full-studio" class="btn-block btn-accent">
+        <span>⛶</span> Open Full-Tab BI Studio (Standalone)
+      </button>
+      <button id="btn-open-webapp" class="btn-block btn-subtle">
+        <span>🚀</span> Open Local Flask Web App
+      </button>
+    </section>
+
+    <!-- Recent Extracted Datasets -->
+    <section class="card history-card">
+      <div class="card-header">
+        <span class="card-title">📁 Saved Datasets</span>
+        <span id="history-count" class="badge-subtle">0</span>
+      </div>
+      <div id="history-list" class="history-list">
+        <div class="empty-state">No tables extracted yet. Click "Pick Table" or open Side Panel.</div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="popup-footer">
+      <span id="popup-ai-status" class="badge-live">Pure-JS ML Ready</span>
+      <a href="#" id="link-options" class="footer-link">Open Studio →</a>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
